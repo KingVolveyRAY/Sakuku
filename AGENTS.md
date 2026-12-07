@@ -16,6 +16,14 @@ Whenever you complete any verified change in `D:\SakuKu` (minor edit, bug fix, d
    - Commit with a concise conventional commit message (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`)
    - Push to `origin main` (never use `--force`) and verify the push succeeded.
 
+## Drive D: Storage Protection (Zero Cache Writes to C:)
+- Keep all project files, scratch files, build outputs, render frames, and tool caches strictly on Drive `D:` (never write large caches or temp artifacts to `C:`).
+- Before running Gradle, `uv`, `npm`/`npx`, or video render commands on this Windows machine, route caches and temp paths to `D:\.caches`:
+  - `$env:GRADLE_USER_HOME = "D:\.caches\gradle"`
+  - `$env:UV_CACHE_DIR = "D:\.caches\uv"`
+  - `$env:npm_config_cache = "D:\.caches\npm"`
+  - `$env:TEMP = "D:\.caches\temp"; $env:TMP = "D:\.caches\temp"`
+
 ## Project Context
 - Refer to `DESIGN.md` for the 3-layer color/spacing/typography tokens and Anti-Slop UI standards.
 - Refer to `docs/PRD.md` for product scope and local-first SQLite architecture rules.
