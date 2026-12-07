@@ -6,9 +6,11 @@
 /app/build/
 /app/release/
 *.apk
+!releases/*.apk
 *.aab
 *.jks
 *.keystore
 keystore/
 keystore.properties
+brag-output/
 .DS_Store
