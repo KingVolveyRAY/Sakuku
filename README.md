@@ -10,6 +10,9 @@
   <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/releases/SakuKu-v1.0.0.apk">
     <img src="https://img.shields.io/badge/Download_APK-v1.0.0_(2.31_MB)-047857?style=for-the-badge&logo=android&logoColor=white" alt="Download SakuKu v1.0.0 APK" />
   </a>
+  <a href="#versi-web--pwa-macos-ios--desktop">
+    <img src="https://img.shields.io/badge/Web_PWA-macOS_%26_iOS-0F172A?style=for-the-badge&logo=apple&logoColor=34D399" alt="SakuKu PWA untuk macOS & iOS" />
+  </a>
   <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26--36)-0F172A?style=for-the-badge&logo=android&logoColor=34D399" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Kotlin-2.1.21-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.1.21" />
   <img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
@@ -23,6 +26,7 @@
   <a href="#tech-stack--dependensi">Tech Stack</a> ·
   <a href="#arsitektur--skema-database">Arsitektur</a> ·
   <a href="#download--instalasi-apk">Download APK</a> ·
+  <a href="#versi-web--pwa-macos-ios--desktop">PWA (macOS & iOS)</a> ·
   <a href="#build-lokal--pengujian">Build Lokal</a>
 </p>
 
@@ -169,6 +173,7 @@ Seluruh aplikasi dibangun native Android tanpa WebView atau layanan cloud pihak 
 | **Serialisasi** | `Kotlinx Serialization JSON 1.8.1` | Encoding & validasi struktur Backup JSON v1 (batas proteksi 10 MB) |
 | **Testing** | `JUnit 4.13.2` · `Kotlinx Coroutines Test 1.10.2` | Unit test kalkulasi saldo, siklus gajian, validasi form, CSV & round-trip JSON |
 | **Build & SDK** | `AGP 8.10.0` · `Gradle 8.14.3` · `Compile SDK 36` · `Target SDK 35` · `Min SDK 26` | Build release dengan R8 minify & resource shrinking (~2,31 MB APK) |
+| **Web / PWA (`pwa/`)** | `HTML5` · `CSS3` · `Vanilla ES Modules` · `IndexedDB` · `Service Worker` | Aplikasi offline-first untuk macOS, iOS Safari, dan browser desktop (kompatibel JSON v1) |
 
 ---
 
@@ -224,15 +229,37 @@ File APK rilis sudah ditandatangani dan siap langsung dipasang di perangkat Andr
 
 ---
 
+## Versi Web / PWA (macOS, iOS & Desktop)
+
+SakuKu juga tersedia sebagai **Progressive Web App (PWA)** offline-first di folder [`pwa/`](pwa/) tanpa ketergantungan build atau server backend:
+- Penyimpanan lokal di **IndexedDB**, cache offline lewat **Service Worker** (`pwa/sw.js`), kunci **PIN lokal**, mode **Terang & Gelap OLED**, serta **Export CSV & Backup/Restore JSON v1** yang formatnya kompatibel penuh dengan versi Android.
+- Workflow otomatis [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) siap mempublikasikan folder `pwa/` ke **GitHub Pages** (`https://kingvolveyray.github.io/Sakuku/`). *(Pastikan di GitHub repository **Settings → Pages → Source** diset ke **GitHub Actions**).*
+
+### Cara Memasang di macOS & iPhone / iPad
+1. Buka URL GitHub Pages (`https://kingvolveyray.github.io/Sakuku/`) atau jalankan secara lokal:
+   ```powershell
+   python -m http.server 8080 --directory pwa
+   ```
+2. **Di macOS (Safari):** Klik menu **File → Add to Dock** (atau tombol *Install* di Chrome/Edge) untuk membuka SakuKu sebagai aplikasi desktop tersendiri.
+3. **Di iPhone / iPad (Safari):** Tap tombol **Bagikan (Share)** → **Tambah ke Layar Utama (Add to Home Screen)** agar muncul sebagai ikon aplikasi di layar utama dan tetap berjalan saat offline.
+
+---
+
 ## Build Lokal & Pengujian
 
 ### Prasyarat
 - **JDK:** 17+ (teruji berjalan di JDK 24 dengan Gradle Wrapper `8.14.3`)
 - **Android SDK:** Compile SDK `36`, Min SDK `26`, Target SDK `35`
+- **Node.js (opsional untuk test PWA):** 20+ (teruji pada Node `24.15.0`)
 
-### Menjalankan Unit Test & Build APK Debug
+### Menjalankan Unit Test & Build APK Debug (Android)
 ```powershell
 ./gradlew testDebugUnitTest assembleDebug
+```
+
+### Menjalankan Unit Test Domain PWA
+```powershell
+node --test pwa/tests/finance.test.mjs
 ```
 
 ### Menjalankan Build Release

@@ -1,0 +1,390 @@
+// Offline-first IndexedDB persistence layer matching Android Room + DataStore schema.
+
+import {
+  BackupService,
+  DefaultSeedData,
+  FinanceCalculator,
+  PaydayCycle,
+  ThemeMode,
+  TransactionType,
+  createId,
+} from "../domain/finance.js";
+
+const DB_NAME = "sakuku_db";
+const DB_VERSION = 1;
+const STORES = ["wallets", "categories", "transactions", "budgets", "quick_presets", "preferences"];
+
+const DEFAULT_PREFS = Object.freeze({
+  id: "user_prefs",
+  themeMode: ThemeMode.SYSTEM,
+  privacyBlurEnabled: false,
+  paydayStartDay: 1,
+  pinHash: null,
+  lastWalletId: null,
+});
+
+function reqToPromise(req) {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("Operasi database lokal gagal"));
+  });
+}
+
+function txDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error("Transaksi database gagal"));
+    tx.onabort = () => reject(tx.error || new Error("Transaksi database dibatalkan"));
+  });
+}
+
+// Safari/WebKit auto-commits IDB transactions across microtasks; keep get->put synchronous in onsuccess.
+function updateRecordInTx(tx, storeName, id, updater) {
+  const store = tx.objectStore(storeName);
+  const req = store.get(id);
+  req.onsuccess = () => {
+    const next = updater(req.result);
+    if (next !== undefined) {
+      store.put(next);
+    }
+  };
+}
+
+export class SakuKuStorage {
+  constructor() {
+    this.db = null;
+  }
+
+  async init() {
+    if (this.db) return this.db;
+    if (typeof indexedDB === "undefined") {
+      throw new Error("Browser ini tidak mendukung IndexedDB untuk penyimpanan lokal");
+    }
+    this.db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        for (const name of STORES) {
+          if (!db.objectStoreNames.contains(name)) {
+            db.createObjectStore(name, { keyPath: "id" });
+          }
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Gagal membuka database lokal"));
+    });
+
+    await this.ensureSeeded();
+    return this.db;
+  }
+
+  async ensureSeeded() {
+    const readTx = this.db.transaction(["wallets", "categories", "preferences"], "readonly");
+    const [wallets, categories, prefs] = await Promise.all([
+      reqToPromise(readTx.objectStore("wallets").getAll()),
+      reqToPromise(readTx.objectStore("categories").getAll()),
+      reqToPromise(readTx.objectStore("preferences").get("user_prefs")),
+    ]);
+
+    const needAllSeed = wallets.length === 0 && categories.length === 0;
+    const needCategories = !needAllSeed && categories.length === 0;
+    const needPrefs = !prefs;
+    if (!needAllSeed && !needCategories && !needPrefs) return;
+
+    const writeTx = this.db.transaction(["wallets", "categories", "quick_presets", "preferences"], "readwrite");
+    if (needAllSeed) {
+      const now = Date.now();
+      for (const w of DefaultSeedData.wallets(now)) writeTx.objectStore("wallets").put(w);
+      for (const c of DefaultSeedData.categories()) writeTx.objectStore("categories").put(c);
+      for (const p of DefaultSeedData.quickPresets()) writeTx.objectStore("quick_presets").put(p);
+    } else if (needCategories) {
+      for (const c of DefaultSeedData.categories()) writeTx.objectStore("categories").put(c);
+    }
+    if (needPrefs) {
+      writeTx.objectStore("preferences").put({ ...DEFAULT_PREFS });
+    }
+    await txDone(writeTx);
+  }
+
+  async loadSnapshot() {
+    await this.init();
+    const tx = this.db.transaction(STORES, "readonly");
+    const [wallets, categories, transactions, budgets, quickPresets, prefs] = await Promise.all([
+      reqToPromise(tx.objectStore("wallets").getAll()),
+      reqToPromise(tx.objectStore("categories").getAll()),
+      reqToPromise(tx.objectStore("transactions").getAll()),
+      reqToPromise(tx.objectStore("budgets").getAll()),
+      reqToPromise(tx.objectStore("quick_presets").getAll()),
+      reqToPromise(tx.objectStore("preferences").get("user_prefs")),
+    ]);
+
+    wallets.sort((a, b) => Number(a.isArchived) - Number(b.isArchived) || a.createdAt - b.createdAt);
+    categories.sort((a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+    transactions.sort((a, b) => b.occurredAt - a.occurredAt || b.createdAt - a.createdAt);
+    quickPresets.sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title));
+
+    return {
+      wallets,
+      categories,
+      transactions: transactions.filter((t) => t.deletedAt == null),
+      allTransactions: transactions,
+      budgets,
+      quickPresets,
+      preferences: { ...DEFAULT_PREFS, ...(prefs || {}) },
+    };
+  }
+
+  async updatePreferences(patch) {
+    await this.init();
+    let nextPrefs = { ...DEFAULT_PREFS, ...patch, id: "user_prefs" };
+    const tx = this.db.transaction(["preferences"], "readwrite");
+    updateRecordInTx(tx, "preferences", "user_prefs", (current) => {
+      nextPrefs = { ...DEFAULT_PREFS, ...(current || {}), ...patch, id: "user_prefs" };
+      return nextPrefs;
+    });
+    await txDone(tx);
+    return nextPrefs;
+  }
+
+  async saveTransaction({ existingId, type, amount, walletId, targetWalletId, categoryId, note, occurredAt }) {
+    await this.init();
+    const snapshot = await this.loadSnapshot();
+    const cat = categoryId ? snapshot.categories.find((c) => c.id === categoryId) : null;
+    const trimmedNote = String(note ?? "").trim();
+
+    const validation = FinanceCalculator.validateTransactionInput({
+      type,
+      amount,
+      walletId,
+      targetWalletId,
+      categoryId,
+      categoryType: cat?.type ?? null,
+      note: trimmedNote,
+    });
+    if (!validation.valid) {
+      return { ok: false, field: validation.field, message: validation.message };
+    }
+
+    const now = Date.now();
+    const existing = existingId ? snapshot.allTransactions.find((t) => t.id === existingId) : null;
+    const entity = {
+      id: existingId || createId("tx"),
+      type,
+      amount,
+      walletId,
+      targetWalletId: type === TransactionType.TRANSFER ? targetWalletId : null,
+      categoryId: type === TransactionType.TRANSFER ? null : categoryId,
+      note: trimmedNote.slice(0, 120),
+      occurredAt: Number(occurredAt) || now,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    const tx = this.db.transaction(["transactions", "preferences"], "readwrite");
+    tx.objectStore("transactions").put(entity);
+    updateRecordInTx(tx, "preferences", "user_prefs", (prefs) => ({
+      ...DEFAULT_PREFS,
+      ...(prefs || {}),
+      lastWalletId: walletId,
+      id: "user_prefs",
+    }));
+    await txDone(tx);
+    return { ok: true, id: entity.id };
+  }
+
+  async softDeleteTransaction(id) {
+    await this.init();
+    const tx = this.db.transaction(["transactions"], "readwrite");
+    updateRecordInTx(tx, "transactions", id, (item) => {
+      if (!item) return undefined;
+      const now = Date.now();
+      return { ...item, deletedAt: now, updatedAt: now };
+    });
+    await txDone(tx);
+  }
+
+  async restoreSoftDeletedTransaction(id) {
+    await this.init();
+    const tx = this.db.transaction(["transactions"], "readwrite");
+    updateRecordInTx(tx, "transactions", id, (item) => {
+      if (!item) return undefined;
+      return { ...item, deletedAt: null, updatedAt: Date.now() };
+    });
+    await txDone(tx);
+  }
+
+  async saveWallet({ existingId, name, type, initialBalance, iconKey, colorToken, isArchived = false }) {
+    const trimmed = String(name ?? "").trim();
+    if (!trimmed) return { ok: false, message: "Nama dompet wajib diisi" };
+
+    await this.init();
+    let existing = null;
+    if (existingId) {
+      const rtx = this.db.transaction(["wallets"], "readonly");
+      existing = await reqToPromise(rtx.objectStore("wallets").get(existingId));
+    }
+    const tx = this.db.transaction(["wallets"], "readwrite");
+    const now = Date.now();
+
+    tx.objectStore("wallets").put({
+      id: existingId || createId("wallet"),
+      name: trimmed.slice(0, 30),
+      type,
+      initialBalance: Number.isSafeInteger(initialBalance) ? initialBalance : 0,
+      iconKey,
+      colorToken,
+      isArchived: existing ? existing.isArchived : isArchived,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    });
+    await txDone(tx);
+    return { ok: true };
+  }
+
+  async toggleWalletArchived(wallet) {
+    await this.init();
+    const tx = this.db.transaction(["wallets"], "readwrite");
+    tx.objectStore("wallets").put({
+      ...wallet,
+      isArchived: !wallet.isArchived,
+      updatedAt: Date.now(),
+    });
+    await txDone(tx);
+  }
+
+  async saveCustomCategory({ name, type, iconKey, colorToken }) {
+    const trimmed = String(name ?? "").trim();
+    if (!trimmed) return { ok: false, message: "Nama kategori wajib diisi" };
+    if (type !== TransactionType.EXPENSE && type !== TransactionType.INCOME) {
+      return { ok: false, message: "Tipe kategori tidak valid" };
+    }
+
+    await this.init();
+    const tx = this.db.transaction(["categories"], "readwrite");
+    tx.objectStore("categories").put({
+      id: createId("cat"),
+      name: trimmed.slice(0, 28),
+      type,
+      iconKey,
+      colorToken,
+      sortOrder: 99,
+      isDefault: false,
+    });
+    await txDone(tx);
+    return { ok: true };
+  }
+
+  async deleteCustomCategory(category) {
+    if (category.isDefault) {
+      return { ok: false, message: "Kategori bawaan tidak bisa dihapus" };
+    }
+    await this.init();
+    const snapshot = await this.loadSnapshot();
+    const used = snapshot.transactions.some((t) => t.categoryId === category.id);
+    if (used) {
+      return { ok: false, message: "Kategori masih dipakai transaksi" };
+    }
+    const tx = this.db.transaction(["categories"], "readwrite");
+    tx.objectStore("categories").delete(category.id);
+    await txDone(tx);
+    return { ok: true };
+  }
+
+  async saveBudget({ categoryId, monthKey, limitAmount }) {
+    if (!Number.isSafeInteger(limitAmount) || limitAmount <= 0) {
+      return { ok: false, message: "Batas anggaran harus lebih dari Rp 0" };
+    }
+    await this.init();
+    const snapshot = await this.loadSnapshot();
+    const existing = snapshot.budgets.find((b) => b.categoryId === categoryId && b.monthKey === monthKey);
+    const now = Date.now();
+
+    const tx = this.db.transaction(["budgets"], "readwrite");
+    tx.objectStore("budgets").put({
+      id: existing?.id ?? createId("budget"),
+      categoryId,
+      monthKey,
+      limitAmount,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    });
+    await txDone(tx);
+    return { ok: true };
+  }
+
+  async deleteBudget(budgetId) {
+    await this.init();
+    const tx = this.db.transaction(["budgets"], "readwrite");
+    tx.objectStore("budgets").delete(budgetId);
+    await txDone(tx);
+  }
+
+  async saveQuickPreset({ title, type, amount, categoryId, walletId, note }) {
+    const trimmed = String(title ?? "").trim();
+    if (!trimmed || !Number.isSafeInteger(amount) || amount <= 0) {
+      return { ok: false, message: "Judul dan nominal preset wajib valid" };
+    }
+    await this.init();
+    const snapshot = await this.loadSnapshot();
+    const tx = this.db.transaction(["quick_presets"], "readwrite");
+    tx.objectStore("quick_presets").put({
+      id: createId("preset"),
+      title: trimmed.slice(0, 24),
+      type,
+      amount,
+      categoryId,
+      walletId,
+      note: String(note ?? "").trim().slice(0, 120),
+      sortOrder: snapshot.quickPresets.length + 1,
+    });
+    await txDone(tx);
+    return { ok: true };
+  }
+
+  async deleteQuickPreset(id) {
+    await this.init();
+    const tx = this.db.transaction(["quick_presets"], "readwrite");
+    tx.objectStore("quick_presets").delete(id);
+    await txDone(tx);
+  }
+
+  async replaceAllWithBackup(validated) {
+    await this.init();
+    const dataStores = ["wallets", "categories", "transactions", "budgets", "quick_presets"];
+    const tx = this.db.transaction(dataStores, "readwrite");
+
+    for (const s of dataStores) {
+      tx.objectStore(s).clear();
+    }
+    for (const w of validated.wallets) tx.objectStore("wallets").put(w);
+    for (const c of validated.categories) tx.objectStore("categories").put(c);
+    for (const t of validated.transactions) tx.objectStore("transactions").put(t);
+    for (const b of validated.budgets) tx.objectStore("budgets").put(b);
+    for (const p of validated.quickPresets) tx.objectStore("quick_presets").put(p);
+
+    await txDone(tx);
+  }
+
+  async buildExportJson() {
+    const snap = await this.loadSnapshot();
+    return BackupService.encodeBackupJson({
+      wallets: snap.wallets,
+      categories: snap.categories,
+      transactions: snap.allTransactions,
+      budgets: snap.budgets,
+      quickPresets: snap.quickPresets,
+    });
+  }
+
+  async buildExportCsv() {
+    const snap = await this.loadSnapshot();
+    const walletsById = new Map(snap.wallets.map((w) => [w.id, w]));
+    const catsById = new Map(snap.categories.map((c) => [c.id, c]));
+    return BackupService.exportTransactionsCsv(snap.transactions, walletsById, catsById);
+  }
+
+  async setPaydayStartDay(day) {
+    return this.updatePreferences({ paydayStartDay: PaydayCycle.clampPaydayStartDay(day) });
+  }
+}

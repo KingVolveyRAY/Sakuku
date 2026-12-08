@@ -1,0 +1,33 @@
+{
+  "name": "SakuKu - Catat Uang Pribadi",
+  "short_name": "SakuKu",
+  "description": "Aplikasi pencatatan uang pribadi offline-first dengan multi-dompet, siklus gajian custom, anggaran kategori, dan backup JSON lokal.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F8FAFC",
+  "theme_color": "#047857",
+  "lang": "id",
+  "categories": ["finance", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
