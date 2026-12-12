@@ -32,6 +32,13 @@
 
 <img src="docs/media/sakuku-hero-showcase.png" alt="SakuKu v3.0.0 Crystal Liquid Glass Hero Showcase bersama Maskot Kuku" width="100%" />
 
+<p>
+  <sub>Versi Portrait Instagram siap upload:
+    <a href="docs/media/sakuku-hero-showcase-ig-feed-1080x1350.png"><strong>IG Feed 4:5 (1080×1350)</strong></a> ·
+    <a href="docs/media/sakuku-hero-showcase-ig-story-1080x1920.png"><strong>IG Story / Reels 9:16 (1080×1920)</strong></a>
+  </sub>
+</p>
+
 </div>
 
 ---
