@@ -63,46 +63,46 @@ Kenalan dengan **Kuku**, maskot Crystal Liquid Glass resmi SakuKu! Berikut **7 v
   <tbody>
     <tr>
       <td align="center">
-        <a href="docs/media/videos/part-1-kenalan-sakuku.mp4">
-          <img src="docs/media/part-1-kenalan-sakuku.gif" alt="Part 1 - Kenalan SakuKu Crystal Liquid Glass (Portrait 9:16)" width="175" />
+        <a href="docs/media/videos/part-1.mp4">
+          <img src="docs/media/part-1.gif" alt="Part 1 - Kenalan SakuKu Crystal Liquid Glass (Portrait 9:16)" width="175" />
         </a>
       </td>
       <td align="center">
-        <a href="docs/media/videos/part-2-langit-cuaca-hidup.mp4">
-          <img src="docs/media/part-2-langit-cuaca-hidup.gif" alt="Part 2 - Langit & Cuaca Hidup Real-Time (Portrait 9:16)" width="175" />
+        <a href="docs/media/videos/part-2.mp4">
+          <img src="docs/media/part-2.gif" alt="Part 2 - Langit & Cuaca Hidup Real-Time (Portrait 9:16)" width="175" />
         </a>
       </td>
       <td align="center">
-        <a href="docs/media/videos/part-3-catat-satset-1-tap.mp4">
-          <img src="docs/media/part-3-catat-satset-1-tap.gif" alt="Part 3 - Catat Satset 1-Tap & Edit Template (Portrait 9:16)" width="175" />
+        <a href="docs/media/videos/part-3.mp4">
+          <img src="docs/media/part-3.gif" alt="Part 3 - Catat Satset 1-Tap & Edit Template (Portrait 9:16)" width="175" />
         </a>
       </td>
       <td align="center">
-        <a href="docs/media/videos/part-4-sheet-catat-glass.mp4">
-          <img src="docs/media/part-4-sheet-catat-glass.gif" alt="Part 4 - Form Catat Liquid Glass & Nominal Cepat (Portrait 9:16)" width="175" />
+        <a href="docs/media/videos/part-4.mp4">
+          <img src="docs/media/part-4.gif" alt="Part 4 - Form Catat Liquid Glass & Nominal Cepat (Portrait 9:16)" width="175" />
         </a>
       </td>
     </tr>
     <tr>
       <td valign="top" align="center">
         <sub>Kaca bening tembus pandang sejati di mode Gelap &amp; Terang.</sub><br />
-        <a href="docs/media/videos/part-1-kenalan-sakuku.mp4"><strong>Putar</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-1-kenalan-sakuku.mp4">Unduh MP4</a>
+        <a href="docs/media/videos/part-1.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-1.mp4">Unduh MP4</a>
       </td>
       <td valign="top" align="center">
         <sub>Pagi cerah, malam terang bulan + angin malam &amp; hujan 1 ketuk.</sub><br />
-        <a href="docs/media/videos/part-2-langit-cuaca-hidup.mp4"><strong>Putar</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-2-langit-cuaca-hidup.mp4">Unduh MP4</a>
+        <a href="docs/media/videos/part-2.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-2.mp4">Unduh MP4</a>
       </td>
       <td valign="top" align="center">
         <sub>Catat kopi/jajan 1 ketuk + Undo &amp; edit langsung di chip.</sub><br />
-        <a href="docs/media/videos/part-3-catat-satset-1-tap.mp4"><strong>Putar</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-3-catat-satset-1-tap.mp4">Unduh MP4</a>
+        <a href="docs/media/videos/part-3.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-3.mp4">Unduh MP4</a>
       </td>
       <td valign="top" align="center">
         <sub>Form catat menyatu tembus pandang + tombol +10rb s/d +100rb.</sub><br />
-        <a href="docs/media/videos/part-4-sheet-catat-glass.mp4"><strong>Putar</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-4-sheet-catat-glass.mp4">Unduh MP4</a>
+        <a href="docs/media/videos/part-4.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-4.mp4">Unduh MP4</a>
       </td>
     </tr>
   </tbody>
@@ -119,36 +119,36 @@ Kenalan dengan **Kuku**, maskot Crystal Liquid Glass resmi SakuKu! Berikut **7 v
   <tbody>
     <tr>
       <td align="center">
-        <a href="docs/media/videos/part-5-sinking-dock-riwayat.mp4">
-          <img src="docs/media/part-5-sinking-dock-riwayat.gif" alt="Part 5 - Sinking Floating Dock & Riwayat Ringkas (Portrait 9:16)" width="175" />
+        <a href="docs/media/videos/part-5.mp4">
+          <img src="docs/media/part-5.gif" alt="Part 5 - Sinking Floating Dock & Riwayat Ringkas (Portrait 9:16)" width="175" />
         </a>
       </td>
       <td align="center">
-        <a href="docs/media/videos/part-6-jadwal-dynamic-island.mp4">
-          <img src="docs/media/part-6-jadwal-dynamic-island.gif" alt="Part 6 - Jadwal Kerja, Libur Nasional & Dynamic Island (Portrait 9:16)" width="175" />
+        <a href="docs/media/videos/part-6.mp4">
+          <img src="docs/media/part-6.gif" alt="Part 6 - Jadwal Kerja, Libur Nasional & Dynamic Island (Portrait 9:16)" width="175" />
         </a>
       </td>
       <td align="center">
-        <a href="docs/media/videos/part-7-target-profil-privasi.mp4">
-          <img src="docs/media/part-7-target-profil-privasi.gif" alt="Part 7 - Target Tabungan, Profil Berkilau & Privasi (Portrait 9:16)" width="175" />
+        <a href="docs/media/videos/part-7.mp4">
+          <img src="docs/media/part-7.gif" alt="Part 7 - Target Tabungan, Profil Berkilau & Privasi (Portrait 9:16)" width="175" />
         </a>
       </td>
     </tr>
     <tr>
       <td valign="top" align="center">
         <sub>Navigasi mengecil halus saat scroll &amp; riwayat 1 kartu rapi per hari.</sub><br />
-        <a href="docs/media/videos/part-5-sinking-dock-riwayat.mp4"><strong>Putar</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-5-sinking-dock-riwayat.mp4">Unduh MP4</a>
+        <a href="docs/media/videos/part-5.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-5.mp4">Unduh MP4</a>
       </td>
       <td valign="top" align="center">
         <sub>Kalender kerja + tanggal merah Indonesia &amp; hitung mundur Island.</sub><br />
-        <a href="docs/media/videos/part-6-jadwal-dynamic-island.mp4"><strong>Putar</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-6-jadwal-dynamic-island.mp4">Unduh MP4</a>
+        <a href="docs/media/videos/part-6.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-6.mp4">Unduh MP4</a>
       </td>
       <td valign="top" align="center">
         <sub>Celengan Target Tabungan, Profil berkilau &amp; 100% bebas iklan.</sub><br />
-        <a href="docs/media/videos/part-7-target-profil-privasi.mp4"><strong>Putar</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-7-target-profil-privasi.mp4">Unduh MP4</a>
+        <a href="docs/media/videos/part-7.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-7.mp4">Unduh MP4</a>
       </td>
     </tr>
   </tbody>
