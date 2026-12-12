@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/badge/Buka_Web_PWA-v3.0.0_Crystal_Glass-2563EB?style=for-the-badge&logo=apple&logoColor=white" alt="Buka SakuKu Web PWA v3.0.0" />
   </a>
   <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26--36)-0F172A?style=for-the-badge&logo=android&logoColor=34D399" alt="Android 8.0+" />
-  <img src="https://img.shields.io/badge/Dynamic_Island-Android_16_%2B_HyperOS-1D4ED8?style=for-the-badge&logo=xiaomi&logoColor=white" alt="Dynamic Island Android 16 + HyperOS" />
+  <img src="https://img.shields.io/badge/Dynamic_Island-Kompatibel_Multi--Device-1D4ED8?style=for-the-badge&logo=android&logoColor=white" alt="Kompatibel Dynamic Island Multi-Device" />
   <img src="https://img.shields.io/badge/GSAP_%2B_Motion_%2B_Lenis-PWA_v3.0.0-059669?style=for-the-badge&logo=greensock&logoColor=white" alt="GSAP Motion Lenis" />
 </p>
 
@@ -22,7 +22,7 @@
   <a href="#video-demo-portrait-916-bersuara-oleh-kuku-7-part--siap-ig-reels--tiktok">7 Video Reels/TikTok (Kuku)</a> ·
   <a href="#galeri-tampilan-v300-crystal-liquid-glass">Galeri Layar v3.0.0</a> ·
   <a href="#apa-yang-baru-di-v300">Fitur Baru v3.0.0</a> ·
-  <a href="#dukungan-dynamic-island--hyperos-poco--xiaomi">Dynamic Island (POCO/Xiaomi)</a> ·
+  <a href="#kompatibilitas-dynamic-island--live-updates">Kompatibilitas Dynamic Island</a> ·
   <a href="#tech-stack--dependensi">Tech Stack</a> ·
   <a href="#download--instalasi-apk">Download APK</a> ·
   <a href="#versi-web--pwa-macos-ios--desktop">PWA (macOS &amp; iOS)</a>
@@ -190,7 +190,7 @@ Seluruh layar dirancang dengan transparansi kaca optik sejati, kontras WCAG AA (
     </td>
     <td align="center" width="25%">
       <img src="docs/media/screen-profil-v3.png" alt="Tab Profil Kartu Kuku Berkilau Kaca v3.0.0" width="205" /><br />
-      <sub><strong>Profil Berkilau Kaca</strong><br />Kilau prismatik, cuaca langit &amp; tes Super Island</sub>
+      <sub><strong>Profil Berkilau Kaca</strong><br />Kilau prismatik, cuaca langit &amp; tes Dynamic Island</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/media/sakuku-mascot-explain.png" alt="Maskot Kuku SakuKu v3.0.0" width="205" style="border-radius:20px;" /><br />
@@ -225,15 +225,15 @@ Seluruh layar dirancang dengan transparansi kaca optik sejati, kontras WCAG AA (
 
 ---
 
-## Dukungan Dynamic Island & HyperOS (POCO / Xiaomi)
+## Kompatibilitas Dynamic Island & Live Updates
 
-SakuKu `v3.0.0` memakai arsitektur pengingat **3 lapis** untuk perangkat flagship Xiaomi / POCO (termasuk **POCO F8 Pro** dengan HyperOS 3 / Android 16) maupun perangkat lain:
+SakuKu `v3.0.0` memakai arsitektur pengingat **3 lapis** yang dirancang agar kompatibel di berbagai perangkat yang mendukung fitur **Dynamic Island / Live Updates**, sekaligus tetap aktif di semua perangkat lainnya:
 
-1. **Android 16 Live Updates (Native API 36):** Menggunakan `POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing(true)`, `Notification.ProgressStyle`, `setShortCriticalText()`, dan countdown chronometer (`AlarmManager` + `ReminderReceiver` + `BootReceiver`).
-2. **Xiaomi HyperOS Focus / Super Island Payload (`miui.focus.param`):** Setiap notifikasi pengingat menyertakan payload JSON `param_v2` + `param_island` (`bigIslandArea`, `smallIslandArea`, `timerInfo`, `progressInfo`).
-3. **In-App Interactive Dynamic Island Pill (Semua Perangkat):** Kapsul Dynamic Island interaktif langsung di bagian atas layar SakuKu (Android & PWA) dengan live countdown, tombol ekspansi, dan aksi cepat `Selesai`, `+10 mnt`, serta `Tutup`.
+1. **Android 16 Live Updates (Native API 36):** Menggunakan `POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing(true)`, `Notification.ProgressStyle`, `setShortCriticalText()`, dan countdown chronometer (`AlarmManager` + `ReminderReceiver` + `BootReceiver`) untuk perangkat Android yang mendukung promosi kapsul Live Update di status bar & lockscreen.
+2. **Dukungan Payload Focus / Super Island (`miui.focus.param`):** Untuk perangkat Android berbasis HyperOS yang mendukung fitur Focus Notification / Super Island, notifikasi pengingat otomatis menyertakan payload JSON `param_v2` + `param_island` (`bigIslandArea`, `smallIslandArea`, `timerInfo`, `progressInfo`).
+3. **In-App Interactive Dynamic Island Pill (Semua Perangkat):** Kapsul Dynamic Island interaktif langsung di bagian atas layar SakuKu (Android & Web PWA) dengan live countdown, tombol ekspansi, dan aksi cepat `Selesai`, `+10 mnt`, serta `Tutup` — berjalan 100% di HP apa pun.
 
-> **Catatan transparan untuk pengguna POCO / Xiaomi (POCO F8 Pro):** Xiaomi membatasi rendering native `miui.focus.param` di luar aplikasi yang terdaftar pada portal whitelist HyperOS Developer. Karena SakuKu didistribusikan sebagai APK independen, tampilan kapsul status bar di HyperOS dapat aktif melalui jalur **Android 16 Live Updates** atau jembatan pihak ketiga seperti **HyperBridge** — dan kapsul Dynamic Island interaktif di dalam aplikasi selalu aktif 100%.
+> **Catatan kompatibilitas perangkat:** Tampilan kapsul Dynamic Island di status bar sistem bergantung pada dukungan OS masing-masing perangkat (seperti perangkat Android 16 Live Updates atau ROM yang mendukung kapsul notifikasi). Untuk perangkat dengan pembatasan whitelist sistem pada kapsul status bar, kapsul Dynamic Island interaktif di dalam aplikasi SakuKu tetap aktif 100% dan siap diuji langsung dari menu **Profil → Tes Dynamic Island sekarang**.
 
 ---
 
@@ -260,7 +260,7 @@ File APK rilis terbaru (`v3.0.0`, `versionCode 5`, ikon maskot Kuku) sudah ditan
 - **[Download SakuKu v3.0.0 (.apk)](https://github.com/KingVolveyRAY/Sakuku/raw/main/releases/SakuKu-v3.0.0.apk)** (~2,77 MB)
 - File rilis tersimpan di repositori pada [`releases/SakuKu-v3.0.0.apk`](releases/SakuKu-v3.0.0.apk).
 
-### Cara Memasang / Update di HP Android (termasuk POCO F8 Pro)
+### Cara Memasang / Update di HP Android
 1. **Langsung dari HP:** Unduh `SakuKu-v3.0.0.apk` di atas, buka dari File Manager, lalu pilih **Perbarui (Update)** — seluruh transaksi, dompet, template, target tabungan, dan jadwal lama dari `v1.x`/`v2.0.0` tetap aman 100%.
 2. **Lewat USB / ADB (dari PC):**
    ```powershell
