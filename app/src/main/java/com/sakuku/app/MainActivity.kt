@@ -47,6 +47,7 @@ import com.sakuku.app.data.backup.ValidatedBackupData
 import com.sakuku.app.data.local.QuickPresetEntity
 import com.sakuku.app.data.local.ScheduleEntity
 import com.sakuku.app.data.local.TransactionEntity
+import com.sakuku.app.data.preferences.WeatherMood
 import com.sakuku.app.ui.AppTab
 import com.sakuku.app.ui.MainUiState
 import com.sakuku.app.ui.MainViewModel
@@ -55,12 +56,15 @@ import com.sakuku.app.ui.UiEvent
 import com.sakuku.app.ui.components.DynamicIslandBar
 import com.sakuku.app.ui.components.ErrorStateView
 import com.sakuku.app.ui.components.FloatingGlassBottomDock
-import com.sakuku.app.ui.components.LiquidGlassBackdrop
+import com.sakuku.app.ui.components.LivingAtmosphereBackdrop
 import com.sakuku.app.ui.components.LoadingStateView
-import com.sakuku.app.ui.components.LocalHazeState
+import com.sakuku.app.ui.components.LocalBackdropHazeState
+import com.sakuku.app.ui.components.LocalContentHazeState
+import com.sakuku.app.ui.components.rememberCurrentDayPhase
 import com.sakuku.app.ui.screens.BerandaScreen
 import com.sakuku.app.ui.screens.JadwalScreen
 import com.sakuku.app.ui.screens.LockScreen
+import com.sakuku.app.ui.screens.PresetEditorDialogV2
 import com.sakuku.app.ui.screens.ProfilScreen
 import com.sakuku.app.ui.screens.RiwayatScreen
 import com.sakuku.app.ui.screens.ScheduleSheet
@@ -157,14 +161,24 @@ private fun SakuKuRoot(
     val colors = SakuKuThemeTokens.colors
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val hazeState = rememberHazeState()
+
+    // Dual Haze Architecture:
+    // 1. backdropHazeState: blurred live weather/sky/aurora canvas behind EVERY crystal glass card
+    // 2. contentHazeState: blurred backdrop + scrollable content behind floating dock & glass bottom sheets
+    val backdropHazeState = rememberHazeState()
+    val contentHazeState = rememberHazeState()
+    val dayPhase = rememberCurrentDayPhase()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.BERANDA) }
     var riwayatSegment by rememberSaveable { mutableStateOf(RiwayatSegment.TRANSAKSI) }
+    var isDockCompact by remember { mutableStateOf(false) }
 
     var showTxSheet by remember { mutableStateOf(false) }
     var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
     var initialPreset by remember { mutableStateOf<QuickPresetEntity?>(null) }
+
+    var showPresetEditor by remember { mutableStateOf(false) }
+    var editingPresetTarget by remember { mutableStateOf<QuickPresetEntity?>(null) }
 
     var showScheduleSheet by remember { mutableStateOf(false) }
     var editingSchedule by remember { mutableStateOf<ScheduleEntity?>(null) }
@@ -173,6 +187,10 @@ private fun SakuKuRoot(
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
     var pendingExportCsv by remember { mutableStateOf<String?>(null) }
     var restorePreviewData by remember { mutableStateOf<ValidatedBackupData?>(null) }
+
+    LaunchedEffect(activeTab) {
+        isDockCompact = false
+    }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -254,6 +272,16 @@ private fun SakuKuRoot(
                         viewModel.undoDeleteTransaction(event.transactionId)
                     }
                 }
+                is UiEvent.ShowUndoInstantLog -> {
+                    val res = snackbarHostState.showSnackbar(
+                        message = event.message,
+                        actionLabel = "Urungkan",
+                        duration = SnackbarDuration.Long
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        viewModel.cancelInstantTransaction(event.transactionId)
+                    }
+                }
                 is UiEvent.LaunchExportJson -> {
                     pendingExportJson = event.content
                     exportJsonLauncher.launch("sakuku-backup-${LocalDate.now()}.json")
@@ -283,15 +311,28 @@ private fun SakuKuRoot(
         )
     }
 
-    CompositionLocalProvider(LocalHazeState provides hazeState) {
+    CompositionLocalProvider(
+        LocalBackdropHazeState provides backdropHazeState,
+        LocalContentHazeState provides contentHazeState
+    ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Haze blur source: backdrop + scrollable tab content
-            LiquidGlassBackdrop(
-                showSkyAtmosphere = activeTab == AppTab.BERANDA,
+            // Layer 1 + 2 combined as contentHazeState source (so dock & sheets blur everything underneath)
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(state = hazeState)
+                    .hazeSource(state = contentHazeState)
             ) {
+                // Layer 1: Living animated time-of-day sky + weather canvas (hazeSource for every card!)
+                LivingAtmosphereBackdrop(
+                    dayPhase = dayPhase,
+                    weatherMood = state.preferences.weatherMood,
+                    emphasizeSky = activeTab == AppTab.BERANDA,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hazeSource(state = backdropHazeState)
+                )
+
+                // Layer 2: Active Tab Screen
                 when {
                     state.isLoading -> {
                         LoadingStateView(modifier = Modifier.align(Alignment.Center))
@@ -308,6 +349,13 @@ private fun SakuKuRoot(
                     else -> when (activeTab) {
                         AppTab.BERANDA -> BerandaScreen(
                             state = state,
+                            dayPhase = dayPhase,
+                            onDockCompactChange = { isDockCompact = it },
+                            onCycleWeatherMood = {
+                                val list = WeatherMood.entries
+                                val next = list[(list.indexOf(state.preferences.weatherMood) + 1) % list.size]
+                                viewModel.setWeatherMood(next)
+                            },
                             onTogglePrivacyBlur = { viewModel.togglePrivacyBlur() },
                             onShiftCycle = { viewModel.shiftCycle(it) },
                             onResetCycle = { viewModel.resetCycleToCurrent() },
@@ -333,10 +381,14 @@ private fun SakuKuRoot(
                                 riwayatSegment = RiwayatSegment.ANGGARAN
                                 activeTab = AppTab.RIWAYAT
                             },
-                            onSelectPreset = { preset ->
-                                editingTx = null
-                                initialPreset = preset
-                                showTxSheet = true
+                            onInstantLogPreset = { preset -> viewModel.instantLogQuickPreset(preset) },
+                            onEditPreset = { preset ->
+                                editingPresetTarget = preset
+                                showPresetEditor = true
+                            },
+                            onAddPreset = {
+                                editingPresetTarget = null
+                                showPresetEditor = true
                             },
                             onEditTransaction = { tx ->
                                 editingTx = tx
@@ -352,6 +404,7 @@ private fun SakuKuRoot(
 
                         AppTab.JADWAL -> JadwalScreen(
                             state = state,
+                            onDockCompactChange = { isDockCompact = it },
                             onAddScheduleForDate = { date ->
                                 editingSchedule = null
                                 scheduleInitialDate = date
@@ -373,6 +426,7 @@ private fun SakuKuRoot(
                         AppTab.RIWAYAT -> RiwayatScreen(
                             state = state,
                             activeSegment = riwayatSegment,
+                            onDockCompactChange = { isDockCompact = it },
                             onSelectSegment = { riwayatSegment = it },
                             onShiftCycle = { viewModel.shiftCycle(it) },
                             onResetCycle = { viewModel.resetCycleToCurrent() },
@@ -410,12 +464,14 @@ private fun SakuKuRoot(
 
                         AppTab.PROFIL -> ProfilScreen(
                             state = state,
+                            onDockCompactChange = { isDockCompact = it },
                             onOpenStats = {
                                 riwayatSegment = RiwayatSegment.ANGGARAN
                                 activeTab = AppTab.RIWAYAT
                             },
                             onUpdateProfile = { name, role -> viewModel.updateProfile(name, role) },
                             onSetThemeMode = { viewModel.setThemeMode(it) },
+                            onSetWeatherMood = { viewModel.setWeatherMood(it) },
                             onSetPrivacyBlur = { viewModel.togglePrivacyBlur() },
                             onSetPaydayStartDay = { viewModel.setPaydayStartDay(it) },
                             onSetBiometricLock = { viewModel.setBiometricLock(it) },
@@ -430,8 +486,8 @@ private fun SakuKuRoot(
                                 viewModel.saveCustomCategory(name, type, iconKey, colorToken)
                             },
                             onDeleteCustomCategory = { viewModel.deleteCustomCategory(it) },
-                            onSaveQuickPreset = { title, type, amt, catId, wId, note ->
-                                viewModel.saveQuickPreset(title, type, amt, catId, wId, note)
+                            onSaveQuickPreset = { existingId, title, type, amt, catId, wId, note ->
+                                viewModel.saveQuickPreset(existingId, title, type, amt, catId, wId, note)
                             },
                             onDeleteQuickPreset = { viewModel.deleteQuickPreset(it) },
                             onExportCsv = { viewModel.requestExportCsv() },
@@ -451,19 +507,15 @@ private fun SakuKuRoot(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 
-            // Snackbar positioned cleanly above floating dock
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 96.dp, start = 16.dp, end = 16.dp)
-            )
-
-            // Floating Frosted Pill Bottom Navigation Dock + Detached Circular Glass Quick-Add Button
-            if (!state.isLoading && state.loadError == null) {
+            // Scroll-Reactive Sinking & Shrinking Crystal Liquid Glass Bottom Navigation Dock
+            if (!state.isLoading && state.loadError == null && !showTxSheet && !showScheduleSheet) {
                 FloatingGlassBottomDock(
                     activeTab = activeTab,
-                    onSelectTab = { activeTab = it },
+                    isCompact = isDockCompact,
+                    onSelectTab = {
+                        activeTab = it
+                        isDockCompact = false
+                    },
                     navItems = navItems,
                     actionIcon = Icons.Outlined.Add,
                     actionDescription = if (activeTab == AppTab.JADWAL) "Tambah Jadwal" else "Catat Transaksi",
@@ -481,60 +533,86 @@ private fun SakuKuRoot(
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
+
+            // Snackbar positioned cleanly above dock
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 94.dp, start = 16.dp, end = 16.dp)
+            )
+
+            // Crystal Liquid Glass Transaction Sheet (synchronized with app blur!)
+            if (showTxSheet) {
+                TransactionSheet(
+                    state = state,
+                    editingTransaction = editingTx,
+                    initialPreset = initialPreset,
+                    onDismiss = { showTxSheet = false },
+                    onEditPreset = { preset ->
+                        editingPresetTarget = preset
+                        showPresetEditor = true
+                    },
+                    onSubmit = { id, type, amt, wId, tgtId, catId, note, occurredAt, onFieldErr ->
+                        viewModel.saveTransaction(
+                            existingId = id,
+                            type = type,
+                            amount = amt,
+                            walletId = wId,
+                            targetWalletId = tgtId,
+                            categoryId = catId,
+                            note = note,
+                            occurredAt = occurredAt,
+                            onFieldError = onFieldErr,
+                            onSaved = { showTxSheet = false }
+                        )
+                    },
+                    onDelete = { txId ->
+                        viewModel.deleteTransaction(txId)
+                        showTxSheet = false
+                    }
+                )
+            }
+
+            // Crystal Liquid Glass Schedule Sheet
+            if (showScheduleSheet) {
+                ScheduleSheet(
+                    editingSchedule = editingSchedule,
+                    initialDate = scheduleInitialDate,
+                    onDismiss = { showScheduleSheet = false },
+                    onSubmit = { id, title, cat, epochDay, startMin, endMin, loc, note, amt, remMin, island ->
+                        viewModel.saveSchedule(
+                            existingId = id,
+                            title = title,
+                            category = cat,
+                            dateEpochDay = epochDay,
+                            startMinute = startMin,
+                            endMinute = endMin,
+                            location = loc,
+                            note = note,
+                            amount = amt,
+                            reminderMinutesBefore = remMin,
+                            dynamicIslandEnabled = island,
+                            onSaved = { showScheduleSheet = false }
+                        )
+                    },
+                    onDelete = { schedId ->
+                        viewModel.deleteSchedule(schedId)
+                        showScheduleSheet = false
+                    }
+                )
+            }
         }
     }
 
-    if (showTxSheet) {
-        TransactionSheet(
+    if (showPresetEditor) {
+        PresetEditorDialogV2(
             state = state,
-            editingTransaction = editingTx,
-            initialPreset = initialPreset,
-            onDismiss = { showTxSheet = false },
-            onSubmit = { id, type, amt, wId, tgtId, catId, note, occurredAt, onFieldErr ->
-                viewModel.saveTransaction(
-                    existingId = id,
-                    type = type,
-                    amount = amt,
-                    walletId = wId,
-                    targetWalletId = tgtId,
-                    categoryId = catId,
-                    note = note,
-                    occurredAt = occurredAt,
-                    onFieldError = onFieldErr,
-                    onSaved = { showTxSheet = false }
-                )
-            },
-            onDelete = { txId ->
-                viewModel.deleteTransaction(txId)
-                showTxSheet = false
-            }
-        )
-    }
-
-    if (showScheduleSheet) {
-        ScheduleSheet(
-            editingSchedule = editingSchedule,
-            initialDate = scheduleInitialDate,
-            onDismiss = { showScheduleSheet = false },
-            onSubmit = { id, title, cat, epochDay, startMin, endMin, loc, note, amt, remMin, island ->
-                viewModel.saveSchedule(
-                    existingId = id,
-                    title = title,
-                    category = cat,
-                    dateEpochDay = epochDay,
-                    startMinute = startMin,
-                    endMinute = endMin,
-                    location = loc,
-                    note = note,
-                    amount = amt,
-                    reminderMinutesBefore = remMin,
-                    dynamicIslandEnabled = island,
-                    onSaved = { showScheduleSheet = false }
-                )
-            },
-            onDelete = { schedId ->
-                viewModel.deleteSchedule(schedId)
-                showScheduleSheet = false
+            existing = editingPresetTarget,
+            onDismiss = { showPresetEditor = false },
+            onSave = { existingId, title, type, amt, catId, wId, note ->
+                viewModel.saveQuickPreset(existingId, title, type, amt, catId, wId, note)
+                showPresetEditor = false
             }
         )
     }

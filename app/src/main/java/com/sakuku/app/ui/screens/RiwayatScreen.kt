@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
@@ -32,7 +34,6 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PieChartOutline
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,7 +80,7 @@ import com.sakuku.app.ui.components.EmptyStateView
 import com.sakuku.app.ui.components.GlassCircleButton
 import com.sakuku.app.ui.components.IconCatalog
 import com.sakuku.app.ui.components.LiquidGlassCard
-import com.sakuku.app.ui.components.TransactionRowCard
+import com.sakuku.app.ui.components.ObserveScrollForDock
 import com.sakuku.app.ui.components.WordRevealHeading
 import com.sakuku.app.ui.theme.SakuKuNumericStyles
 import com.sakuku.app.ui.theme.SakuKuRadius
@@ -101,6 +103,7 @@ private val timeShortFmt = DateTimeFormatter.ofPattern("HH:mm", histLocale)
 fun RiwayatScreen(
     state: MainUiState,
     activeSegment: RiwayatSegment,
+    onDockCompactChange: (Boolean) -> Unit,
     onSelectSegment: (RiwayatSegment) -> Unit,
     onShiftCycle: (Int) -> Unit,
     onResetCycle: () -> Unit,
@@ -118,6 +121,9 @@ fun RiwayatScreen(
 ) {
     val colors = SakuKuThemeTokens.colors
     val blur = state.preferences.privacyBlurEnabled
+    val listState = rememberLazyListState()
+    ObserveScrollForDock(listState = listState, onDockCompactChange = onDockCompactChange)
+    var visibleTxLimit by rememberSaveable(state.cycleOffset, activeSegment) { mutableIntStateOf(15) }
     val walletsById = state.walletsWithBalance.associateBy { it.wallet.id }
     val categoriesById = state.categories.associateBy { it.id }
     val expenseCategories = remember(state.categories) {
@@ -167,10 +173,14 @@ fun RiwayatScreen(
         }
     }
 
-    val groupedTxs = remember(filteredTransactions) {
+    val visibleFilteredTxs = remember(filteredTransactions, visibleTxLimit) {
+        filteredTransactions.take(visibleTxLimit)
+    }
+
+    val groupedTxs = remember(visibleFilteredTxs) {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
-        filteredTransactions.groupBy { tx ->
+        visibleFilteredTxs.groupBy { tx ->
             Instant.ofEpochMilli(tx.occurredAt).atZone(zone).toLocalDate()
         }.entries.map { (date, list) ->
             val label = when (date) {
@@ -214,6 +224,7 @@ fun RiwayatScreen(
     val topPadding = if (state.activeIsland != null) 74.dp else 10.dp
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
@@ -234,7 +245,7 @@ fun RiwayatScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     GlassCircleButton(
-                        icon = Icons.Outlined.TrendingUp,
+                        icon = Icons.AutoMirrored.Outlined.TrendingUp,
                         contentDescription = "Buka Anggaran & Statistik",
                         onClick = { onSelectSegment(RiwayatSegment.ANGGARAN) },
                         size = 44.dp
@@ -463,15 +474,43 @@ fun RiwayatScreen(
                                 modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                             )
                         }
-                        items(itemsInDay, key = { it.id }) { tx ->
-                            TransactionRowCard(
-                                transaction = tx,
-                                wallet = walletsById[tx.walletId]?.wallet,
-                                targetWallet = tx.targetWalletId?.let { walletsById[it]?.wallet },
-                                category = tx.categoryId?.let { categoriesById[it] },
-                                privacyBlur = blur,
-                                onClick = { onEditTransaction(tx) }
-                            )
+                        item(key = "tx_grp_$dateKey") {
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(22.dp)
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    itemsInDay.forEachIndexed { idx, tx ->
+                                        CompactTransactionLine(
+                                            tx = tx,
+                                            walletName = walletsById[tx.walletId]?.wallet?.name ?: "-",
+                                            targetWalletName = tx.targetWalletId?.let { walletsById[it]?.wallet?.name },
+                                            categoryName = tx.categoryId?.let { categoriesById[it]?.name },
+                                            iconKey = if (tx.type == TransactionType.TRANSFER) "transfer" else (tx.categoryId?.let { categoriesById[it]?.iconKey } ?: "other"),
+                                            privacyBlur = blur,
+                                            onClick = { onEditTransaction(tx) }
+                                        )
+                                        if (idx < itemsInDay.lastIndex) {
+                                            HorizontalDivider(
+                                                color = colors.border.copy(alpha = 0.45f),
+                                                modifier = Modifier.padding(horizontal = 14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (filteredTransactions.size > visibleTxLimit) {
+                        item(key = "tx_load_more") {
+                            val remaining = filteredTransactions.size - visibleTxLimit
+                            OutlinedButton(
+                                onClick = { visibleTxLimit += 15 },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
+                            ) {
+                                Text("Tampilkan lebih banyak ($remaining lagi)")
+                            }
                         }
                     }
                 }

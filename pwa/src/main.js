@@ -1,5 +1,6 @@
 import { SakuKuStorage } from "./data/storage.js";
 import {
+  AtmosphereCalculator,
   BackupService,
   DateFormatter,
   FinanceCalculator,
@@ -10,6 +11,7 @@ import {
   ThemeMode,
   TransactionType,
   WalletType,
+  WeatherMood,
   hashPin,
 } from "./domain/finance.js";
 import { iconSvg, escapeHtml } from "./ui/icons.js";
@@ -18,9 +20,12 @@ import {
   initSmoothScroll,
   mountModalAnimations,
   mountPageAnimations,
+  resetDockCompact,
+  setDockScrollObserver,
   setModalScrollLock,
   smoothScrollToTop,
 } from "./ui/motionEngine.js";
+import { getActiveDayPhase, initSkyEngine, updateSkyState } from "./ui/skyEngine.js";
 import {
   renderBeranda,
   renderDynamicIsland,
@@ -61,6 +66,8 @@ const state = {
     historySearch: "",
     historyTypeFilter: null,
     historyWalletFilter: null,
+    historyLimit: 15,
+    isDockCompact: false,
     manualIsland: null,
     dismissedIslandId: null,
     islandExpanded: false,
@@ -85,9 +92,14 @@ function applyTheme(mode) {
   const effective = resolveTheme(mode);
   document.documentElement.setAttribute("data-theme", effective);
   const metaTheme = document.getElementById("meta-theme-color");
-  if (metaTheme) metaTheme.setAttribute("content", effective === "dark" ? "#070C1B" : "#EAF2FF");
+  if (metaTheme) metaTheme.setAttribute("content", effective === "dark" ? "#07122E" : "#E2EEFF");
   const metaApple = document.getElementById("meta-apple-status");
   if (metaApple) metaApple.setAttribute("content", effective === "dark" ? "black-translucent" : "default");
+  updateSkyState({
+    isDark: effective === "dark",
+    mood: state.snapshot?.preferences?.weatherMood || WeatherMood.AUTO,
+    emphasizeSky: state.ui.activeTab === "BERANDA",
+  });
 }
 
 function computeDerived() {
@@ -125,6 +137,7 @@ function computeDerived() {
 
   return {
     preferences: prefs,
+    dayPhase: getActiveDayPhase(),
     cycleOffset: state.ui.cycleOffset,
     activeCycle,
     walletsWithBalance,
@@ -149,17 +162,18 @@ function renderSnackbarOnly() {
   const host = document.getElementById("snackbar-root");
   if (!host) return;
   const sb = state.ui.snackbar;
+  const undoActionName = sb?.undoMode === "cancel-instant" ? "undo-instant-tx" : "undo-delete";
   host.innerHTML = sb ? `
     <div class="snackbar ${sb.isError ? "error" : ""}" role="status" aria-live="polite">
       <span>${escapeHtml(sb.text)}</span>
-      ${sb.undoTxId ? `<button type="button" class="snackbar-action" data-action="undo-delete" data-id="${escapeHtml(sb.undoTxId)}">Urungkan</button>` : ""}
+      ${sb.undoTxId ? `<button type="button" class="snackbar-action" data-action="${undoActionName}" data-id="${escapeHtml(sb.undoTxId)}">Urungkan</button>` : ""}
     </div>
   ` : "";
 }
 
-function showSnackbar({ text, isError = false, undoTxId = null }) {
+function showSnackbar({ text, isError = false, undoTxId = null, undoMode = "restore" }) {
   clearTimeout(snackbarTimer);
-  state.ui.snackbar = { text, isError, undoTxId };
+  state.ui.snackbar = { text, isError, undoTxId, undoMode };
   renderSnackbarOnly();
   snackbarTimer = setTimeout(() => {
     state.ui.snackbar = null;
@@ -316,6 +330,11 @@ function render({ forceAnimate = false } = {}) {
   }
 
   const derived = computeDerived();
+  updateSkyState({
+    mood: derived.preferences.weatherMood || WeatherMood.AUTO,
+    isDark: resolveTheme(derived.preferences.themeMode) === "dark",
+    emphasizeSky: state.ui.activeTab === "BERANDA",
+  });
   let bodyHtml = "";
   if (state.ui.activeTab === "BERANDA") bodyHtml = renderBeranda(derived);
   else if (state.ui.activeTab === "JADWAL") bodyHtml = renderJadwal(derived, state.ui);
@@ -337,7 +356,7 @@ function render({ forceAnimate = false } = {}) {
         ${bodyHtml}
       </main>
 
-      <div class="floating-dock-shell">
+      <div class="floating-dock-shell ${state.ui.isDockCompact ? "compact" : ""}">
         <nav class="bottom-nav-pill" aria-label="Navigasi utama">
           ${TABS.map((t) => `
             <button type="button" class="nav-item ${state.ui.activeTab === t.id ? "active" : ""}" data-action="switch-tab" data-tab="${t.id}" aria-current="${state.ui.activeTab === t.id ? "page" : "false"}">
@@ -390,8 +409,34 @@ document.addEventListener("click", async (event) => {
 
     case "switch-tab":
       state.ui.activeTab = target.getAttribute("data-tab") || "BERANDA";
+      state.ui.historyLimit = 15;
+      resetDockCompact();
       render({ forceAnimate: true });
       smoothScrollToTop();
+      break;
+
+    case "cycle-weather-mood": {
+      const currentMood = state.snapshot.preferences.weatherMood || WeatherMood.AUTO;
+      const nextMood = AtmosphereCalculator.nextWeatherMood(currentMood);
+      await storage.updatePreferences({ weatherMood: nextMood });
+      await reloadSnapshot();
+      const meta = AtmosphereCalculator.getPhaseMeta(getActiveDayPhase(), nextMood);
+      showSnackbar({ text: `Suasana langit: ${meta.badgeLabel}` });
+      break;
+    }
+
+    case "set-weather-mood": {
+      const mood = target.getAttribute("data-mood") || WeatherMood.AUTO;
+      await storage.updatePreferences({ weatherMood: mood });
+      await reloadSnapshot();
+      const meta = AtmosphereCalculator.getPhaseMeta(getActiveDayPhase(), mood);
+      showSnackbar({ text: `Suasana langit: ${meta.badgeLabel}` });
+      break;
+    }
+
+    case "load-more-history":
+      state.ui.historyLimit = (state.ui.historyLimit || 15) + 15;
+      updateHistoryListInPlace();
       break;
 
     case "open-stats":
@@ -671,6 +716,62 @@ document.addEventListener("click", async (event) => {
       break;
     }
 
+    case "instant-preset": {
+      const preset = state.snapshot.quickPresets.find((p) => p.id === target.getAttribute("data-id"));
+      if (preset) {
+        const res = await storage.instantLogQuickPreset(preset);
+        if (res.ok) {
+          await reloadSnapshot();
+          showSnackbar({
+            text: `Tercatat satset: ${preset.title} (${MoneyFormatter.formatRupiah(preset.amount)})`,
+            undoTxId: res.id,
+            undoMode: "cancel-instant",
+          });
+        } else {
+          showSnackbar({ text: res.message || "Gagal mencatat template", isError: true });
+        }
+      }
+      break;
+    }
+
+    case "undo-instant-tx": {
+      const txId = target.getAttribute("data-id");
+      state.ui.snackbar = null;
+      renderSnackbarOnly();
+      await storage.softDeleteTransaction(txId);
+      await reloadSnapshot();
+      showSnackbar({ text: "Pencatatan cepat dibatalkan" });
+      break;
+    }
+
+    case "tx-apply-preset": {
+      if (state.ui.modal?.kind === "TX") {
+        const preset = state.snapshot.quickPresets.find((p) => p.id === target.getAttribute("data-id"));
+        if (preset) {
+          state.ui.modal.form.type = preset.type || TransactionType.EXPENSE;
+          state.ui.modal.form.amountDigits = String(preset.amount);
+          state.ui.modal.form.categoryId = preset.categoryId || state.ui.modal.form.categoryId;
+          state.ui.modal.form.walletId = preset.walletId || state.ui.modal.form.walletId;
+          state.ui.modal.form.note = preset.note || preset.title;
+          state.ui.modal.errorField = null;
+          state.ui.modal.errorMessage = null;
+          renderModalOnly({ animate: false });
+        }
+      }
+      break;
+    }
+
+    case "tx-add-amount": {
+      if (state.ui.modal?.kind === "TX") {
+        const delta = Number(target.getAttribute("data-delta") || 0);
+        const cur = Number(state.ui.modal.form.amountDigits || 0) || 0;
+        state.ui.modal.form.amountDigits = MoneyFormatter.sanitizeDigits(String(cur + delta));
+        state.ui.modal.errorField = null;
+        renderModalOnly({ animate: false });
+      }
+      break;
+    }
+
     case "edit-tx": {
       const tx = state.snapshot.transactions.find((t) => t.id === target.getAttribute("data-id"));
       if (tx) openTransactionModal({ editingTx: tx });
@@ -941,11 +1042,52 @@ document.addEventListener("click", async (event) => {
       state.ui.modal = {
         kind: "PRESET",
         error: null,
-        form: { title: "", amountDigits: "", categoryId: firstCat?.id ?? "", walletId: firstWallet?.id ?? "" },
+        form: {
+          existingId: null,
+          title: "",
+          type: TransactionType.EXPENSE,
+          amountDigits: "",
+          note: "",
+          categoryId: firstCat?.id ?? "",
+          walletId: firstWallet?.id ?? "",
+        },
       };
       renderModalOnly({ animate: true });
       break;
     }
+
+    case "edit-preset": {
+      const p = state.snapshot.quickPresets.find((item) => item.id === target.getAttribute("data-id"));
+      if (p) {
+        state.ui.modal = {
+          kind: "PRESET",
+          error: null,
+          form: {
+            existingId: p.id,
+            title: p.title,
+            type: p.type === TransactionType.INCOME ? TransactionType.INCOME : TransactionType.EXPENSE,
+            amountDigits: String(p.amount),
+            note: p.note || "",
+            categoryId: p.categoryId || "",
+            walletId: p.walletId || "",
+          },
+        };
+        renderModalOnly({ animate: true });
+      }
+      break;
+    }
+
+    case "preset-set-type":
+      if (state.ui.modal?.kind === "PRESET") {
+        const nextType = target.getAttribute("data-type") === TransactionType.INCOME ? TransactionType.INCOME : TransactionType.EXPENSE;
+        state.ui.modal.form.type = nextType;
+        const stillMatches = state.snapshot.categories.some((c) => c.id === state.ui.modal.form.categoryId && c.type === nextType);
+        if (!stillMatches) {
+          state.ui.modal.form.categoryId = state.snapshot.categories.find((c) => c.type === nextType)?.id ?? "";
+        }
+        renderModalOnly({ animate: false });
+      }
+      break;
 
     case "preset-set-cat":
       if (state.ui.modal?.kind === "PRESET") {
@@ -962,6 +1104,7 @@ document.addEventListener("click", async (event) => {
       break;
 
     case "delete-preset":
+      if (state.ui.modal?.kind === "PRESET") state.ui.modal = null;
       await storage.deleteQuickPreset(target.getAttribute("data-id"));
       await reloadSnapshot();
       showSnackbar({ text: "Template dihapus" });
@@ -1063,6 +1206,7 @@ document.addEventListener("input", (event) => {
     modal.form.name = el.value;
   } else if (modal.kind === "PRESET") {
     if (el.id === "preset-title-input") modal.form.title = el.value;
+    if (el.id === "preset-note-input") modal.form.note = el.value;
     if (el.id === "preset-amount-input") {
       modal.form.amountDigits = MoneyFormatter.sanitizeDigits(el.value);
       el.value = modal.form.amountDigits;
@@ -1275,12 +1419,13 @@ document.addEventListener("submit", async (event) => {
     const f = modal.form;
     const amt = MoneyFormatter.parsePositiveRupiahInput(f.amountDigits);
     const res = await storage.saveQuickPreset({
+      existingId: f.existingId || null,
       title: f.title,
-      type: TransactionType.EXPENSE,
+      type: f.type || TransactionType.EXPENSE,
       amount: amt,
       categoryId: f.categoryId,
       walletId: f.walletId,
-      note: f.title,
+      note: f.note || f.title,
     });
     if (!res.ok) {
       modal.error = res.message;
@@ -1289,7 +1434,7 @@ document.addEventListener("submit", async (event) => {
     }
     state.ui.modal = null;
     await reloadSnapshot();
-    showSnackbar({ text: "Template cepat tersimpan" });
+    showSnackbar({ text: res.isEdit ? "Template cepat diperbarui" : "Template cepat tersimpan" });
     return;
   }
 
@@ -1336,6 +1481,14 @@ window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener("change", 
 
 // Boot
 initSmoothScroll();
+initSkyEngine(() => {
+  if (state.snapshot) render({ forceAnimate: false });
+});
+setDockScrollObserver((compact) => {
+  state.ui.isDockCompact = compact;
+  const dock = document.querySelector(".floating-dock-shell");
+  if (dock) dock.classList.toggle("compact", compact);
+});
 window.__SAKUKU_MOTION__ = getAnimationStackInfo;
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {

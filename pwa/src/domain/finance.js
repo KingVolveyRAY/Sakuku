@@ -25,6 +25,83 @@ export const ThemeMode = Object.freeze({
   DARK: "DARK",
 });
 
+export const WeatherMood = Object.freeze({
+  AUTO: "AUTO",
+  CLEAR: "CLEAR",
+  WINDY: "WINDY",
+  RAINY: "RAINY",
+  CLOUDY: "CLOUDY",
+});
+
+export const WEATHER_MOOD_OPTIONS = Object.freeze([
+  { id: WeatherMood.AUTO, label: "Otomatis", icon: "sparkle" },
+  { id: WeatherMood.CLEAR, label: "Cerah", icon: "sun" },
+  { id: WeatherMood.WINDY, label: "Berangin", icon: "wind" },
+  { id: WeatherMood.RAINY, label: "Hujan", icon: "rain" },
+  { id: WeatherMood.CLOUDY, label: "Berawan", icon: "cloud" },
+]);
+
+export const DayTimePhase = Object.freeze({
+  MORNING: "MORNING",
+  NOON: "NOON",
+  EVENING: "EVENING",
+  NIGHT: "NIGHT",
+});
+
+export const AtmosphereCalculator = {
+  phaseFromHour(hour) {
+    const h = ((Math.trunc(Number(hour)) % 24) + 24) % 24;
+    if (h >= 5 && h <= 10) return DayTimePhase.MORNING;
+    if (h >= 11 && h <= 14) return DayTimePhase.NOON;
+    if (h >= 15 && h <= 17) return DayTimePhase.EVENING;
+    return DayTimePhase.NIGHT;
+  },
+
+  getPhaseMeta(phase, weatherMood = WeatherMood.AUTO) {
+    const base = {
+      [DayTimePhase.MORNING]: { greeting: "Selamat pagi,", timeLabel: "Pagi", defaultBadge: "Pagi Cerah", defaultIcon: "sunrise" },
+      [DayTimePhase.NOON]: { greeting: "Selamat siang,", timeLabel: "Siang", defaultBadge: "Siang Terang", defaultIcon: "sun" },
+      [DayTimePhase.EVENING]: { greeting: "Selamat sore,", timeLabel: "Sore", defaultBadge: "Senja Sore", defaultIcon: "sunset" },
+      [DayTimePhase.NIGHT]: { greeting: "Selamat malam,", timeLabel: "Malam", defaultBadge: "Terang Bulan", defaultIcon: "moon" },
+    }[phase] || { greeting: "Selamat malam,", timeLabel: "Malam", defaultBadge: "Terang Bulan", defaultIcon: "moon" };
+
+    if (weatherMood === WeatherMood.WINDY) {
+      return {
+        ...base,
+        phase,
+        badgeLabel: phase === DayTimePhase.NIGHT ? "Malam · Angin Malam" : `${base.timeLabel} · Berangin`,
+        iconKey: "wind",
+      };
+    }
+    if (weatherMood === WeatherMood.RAINY) {
+      return { ...base, phase, badgeLabel: `${base.timeLabel} · Hujan`, iconKey: "rain" };
+    }
+    if (weatherMood === WeatherMood.CLOUDY) {
+      return { ...base, phase, badgeLabel: `${base.timeLabel} · Berawan`, iconKey: "cloud" };
+    }
+    if (weatherMood === WeatherMood.CLEAR) {
+      return {
+        ...base,
+        phase,
+        badgeLabel: phase === DayTimePhase.NIGHT ? "Malam · Terang Bulan" : `${base.timeLabel} · Cerah`,
+        iconKey: phase === DayTimePhase.NIGHT ? "moon" : "sun",
+      };
+    }
+    return {
+      ...base,
+      phase,
+      badgeLabel: phase === DayTimePhase.NIGHT ? "Malam · Terang Bulan" : base.defaultBadge,
+      iconKey: base.defaultIcon,
+    };
+  },
+
+  nextWeatherMood(current) {
+    const order = [WeatherMood.AUTO, WeatherMood.CLEAR, WeatherMood.WINDY, WeatherMood.RAINY, WeatherMood.CLOUDY];
+    const idx = order.indexOf(current);
+    return order[(idx + 1) % order.length];
+  },
+};
+
 export const ScheduleCategory = Object.freeze({
   WORK: "WORK",
   MEETING: "MEETING",
@@ -344,10 +421,8 @@ export const DateFormatter = {
 
   getGreetingByHour(ms = Date.now()) {
     const h = new Date(ms).getHours();
-    if (h >= 4 && h <= 10) return "Selamat pagi,";
-    if (h >= 11 && h <= 14) return "Selamat siang,";
-    if (h >= 15 && h <= 18) return "Selamat sore,";
-    return "Selamat malam,";
+    const phase = AtmosphereCalculator.phaseFromHour(h);
+    return AtmosphereCalculator.getPhaseMeta(phase).greeting;
   },
 
   formatDayHeader(ms, nowMs = Date.now()) {

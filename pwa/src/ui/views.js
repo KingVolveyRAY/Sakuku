@@ -1,6 +1,7 @@
-// Pure HTML view templates for SakuKu v2.0.0 PWA (Liquid Glass matching the 4 reference screens)
+// Pure HTML view templates for SakuKu v3.0.0 PWA (Crystal Liquid Glass + Living Atmosphere + Satset 1-Tap)
 
 import {
+  AtmosphereCalculator,
   BudgetAlertLevel,
   DateFormatter,
   IndonesianHolidays,
@@ -10,7 +11,9 @@ import {
   ScheduleStatus,
   ThemeMode,
   TransactionType,
+  WEATHER_MOOD_OPTIONS,
   WalletType,
+  WeatherMood,
 } from "../domain/finance.js";
 import {
   CATEGORY_ICON_OPTIONS,
@@ -83,7 +86,7 @@ export function renderCycleHeader(cycle, isCurrentCycle) {
   `;
 }
 
-function renderTransactionRow(tx, walletsById, categoriesById, blur) {
+function renderCompactTransactionRow(tx, walletsById, categoriesById, blur) {
   const wallet = walletsById.get(tx.walletId);
   const targetWallet = tx.targetWalletId ? walletsById.get(tx.targetWalletId) : null;
   const category = tx.categoryId ? categoriesById.get(tx.categoryId) : null;
@@ -97,23 +100,23 @@ function renderTransactionRow(tx, walletsById, categoriesById, blur) {
   const iconKey = isTransfer ? "transfer" : (category?.iconKey || "other");
 
   return `
-    <div class="card tx-row" data-motion-card data-action="edit-tx" data-id="${escapeHtml(tx.id)}" role="button" tabindex="0">
-      <div class="tx-icon-box ${cls}">${iconSvg(iconKey, 20)}</div>
-      <div class="tx-info">
-        <div class="tx-title">${escapeHtml(title)}</div>
-        <div class="tx-sub">${escapeHtml(sub)}</div>
-      </div>
-      <div class="tx-amount tnum ${cls}">${escapeHtml(MoneyFormatter.formatSignedRupiah(tx.amount, tx.type, blur))}</div>
-    </div>
+    <button type="button" class="compact-tx-row" data-action="edit-tx" data-id="${escapeHtml(tx.id)}">
+      <span class="compact-tx-icon ${cls}">${iconSvg(iconKey, 18)}</span>
+      <span class="tx-info">
+        <span class="tx-title" style="display:block;">${escapeHtml(title)}</span>
+        <span class="tx-sub" style="display:block;">${escapeHtml(sub)}</span>
+      </span>
+      <span class="tx-amount tnum ${cls}">${escapeHtml(MoneyFormatter.formatSignedRupiah(tx.amount, tx.type, blur))}</span>
+    </button>
   `;
 }
 
 export function renderBeranda(derived) {
   const blur = derived.preferences.privacyBlurEnabled;
   const activeWallets = derived.walletsWithBalance.filter((w) => !w.wallet.isArchived);
-  const recentTxs = derived.cycleTransactions.slice(0, 4);
+  const recentTxs = derived.cycleTransactions.slice(0, 3);
   const firstName = String(derived.preferences.displayName || "Sahabat").trim().split(/\s+/)[0].slice(0, 20);
-  const greeting = DateFormatter.getGreetingByHour();
+  const phaseMeta = AtmosphereCalculator.getPhaseMeta(derived.dayPhase, derived.preferences.weatherMood || WeatherMood.AUTO);
   const todayLabel = DateFormatter.formatGreetingDate();
   const nextSched = derived.nextSchedule;
 
@@ -134,6 +137,11 @@ export function renderBeranda(derived) {
 
   return `
     <div class="screen-top-actions">
+      <button type="button" class="weather-pill" data-action="cycle-weather-mood" aria-label="Ubah suasana cuaca langit">
+        <span class="weather-pill-dot" aria-hidden="true"></span>
+        ${iconSvg(phaseMeta.iconKey, 15)}
+        <span>${escapeHtml(phaseMeta.badgeLabel)}</span>
+      </button>
       <button type="button" class="glass-circle-btn" data-action="toggle-blur" aria-label="${blur ? "Tampilkan saldo" : "Samarkan saldo"}">
         ${iconSvg(blur ? "eyeoff" : "eye", 20)}
       </button>
@@ -147,10 +155,10 @@ export function renderBeranda(derived) {
 
     <div>
       <p class="screen-eyebrow">${escapeHtml(todayLabel)}</p>
-      <h1 class="screen-title" data-word-reveal>${escapeHtml(`${greeting} ${firstName}`)}</h1>
+      <h1 class="screen-title" data-word-reveal>${escapeHtml(`${phaseMeta.greeting} ${firstName}`)}</h1>
     </div>
 
-    <section class="card hero-featured-card" data-motion-card>
+    <section class="card hero-featured-card crystal-shimmer" data-motion-card>
       <div class="hero-featured-top">
         <div class="hero-orb-badge">
           <div class="hero-orb-inner">${iconSvg(nextSched ? "calendar" : "wallet", 24)}</div>
@@ -277,40 +285,47 @@ export function renderBeranda(derived) {
       </div>
     ` : ""}
 
-    ${derived.quickPresets.length > 0 ? `
-      <div>
-        <div class="section-header" style="margin-bottom:8px;">
-          <h2 class="section-title" data-word-reveal>Template Catat Cepat</h2>
-        </div>
-        <div class="h-scroll">
-          ${derived.quickPresets.map((p) => `
-            <button type="button" class="preset-chip" data-action="open-preset" data-id="${escapeHtml(p.id)}">
-              <span style="color:var(--primary);display:inline-flex;">${iconSvg("bolt", 16)}</span>
+    <div>
+      <div class="section-header" style="margin-bottom:8px;">
+        <h2 class="section-title" data-word-reveal>Catat Satset 1-Tap</h2>
+        <button type="button" class="link-btn" data-action="open-preset-modal">+ Baru</button>
+      </div>
+      <div class="h-scroll">
+        ${derived.quickPresets.map((p) => `
+          <div class="preset-pill-wrap">
+            <button type="button" class="preset-tap-btn" data-action="instant-preset" data-id="${escapeHtml(p.id)}" title="Ketuk untuk langsung catat">
+              <span style="color:${p.type === TransactionType.INCOME ? "var(--income)" : "var(--primary)"};display:inline-flex;">${iconSvg("bolt", 16)}</span>
               <span>
                 <span class="preset-chip-title">${escapeHtml(p.title)}</span>
                 <span class="preset-chip-amt tnum">${escapeHtml(MoneyFormatter.formatRupiah(p.amount, blur))}</span>
               </span>
             </button>
-          `).join("")}
-        </div>
+            <button type="button" class="preset-edit-btn" data-action="edit-preset" data-id="${escapeHtml(p.id)}" aria-label="Edit template ${escapeHtml(p.title)}">
+              ${iconSvg("edit", 14)}
+            </button>
+          </div>
+        `).join("")}
+        <button type="button" class="preset-add-pill" data-action="open-preset-modal">
+          ${iconSvg("plus", 15)} Tambah
+        </button>
       </div>
-    ` : ""}
+    </div>
 
     <div>
       <div class="section-header" style="margin-bottom:8px;">
-        <h2 class="section-title" data-word-reveal>Transaksi Siklus Ini</h2>
-        ${derived.cycleTransactions.length > 0 ? `<button type="button" class="link-btn" data-action="switch-tab" data-tab="RIWAYAT">Lihat Semua</button>` : ""}
+        <h2 class="section-title" data-word-reveal>Transaksi Terbaru</h2>
+        ${derived.cycleTransactions.length > 0 ? `<button type="button" class="link-btn" data-action="switch-tab" data-tab="RIWAYAT">Lihat Semua (${derived.cycleTransactions.length})</button>` : ""}
       </div>
       ${recentTxs.length === 0 ? `
         <div class="card state-card" data-motion-card>
           <div style="color:var(--text-muted);">${iconSvg("receipt", 30)}</div>
           <div style="font-weight:700;">Belum ada catatan di siklus ini</div>
-          <div class="muted-text">Catat pemasukan, pengeluaran, atau pindah saldo antar dompet dalam hitungan detik.</div>
+          <div class="muted-text">Ketuk template satset di atas atau tombol + di kanan bawah untuk mencatat seketika.</div>
           <button type="button" class="btn btn-primary" data-action="open-new-tx">Catat Transaksi Pertama</button>
         </div>
       ` : `
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          ${recentTxs.map((tx) => renderTransactionRow(tx, derived.walletsById, derived.categoriesById, blur)).join("")}
+        <div class="card grouped-card" data-motion-card>
+          ${recentTxs.map((tx) => renderCompactTransactionRow(tx, derived.walletsById, derived.categoriesById, blur)).join("")}
         </div>
       `}
     </div>
@@ -545,8 +560,12 @@ export function renderHistoryResults(derived, ui) {
     `;
   }
 
+  const limit = ui.historyLimit || 15;
+  const visibleItems = filtered.slice(0, limit);
+  const remaining = Math.max(0, filtered.length - visibleItems.length);
+
   const groups = new Map();
-  for (const tx of filtered) {
+  for (const tx of visibleItems) {
     const key = DateFormatter.localDateKey(tx.occurredAt);
     if (!groups.has(key)) groups.set(key, { label: DateFormatter.formatDayHeader(tx.occurredAt), items: [] });
     groups.get(key).items.push(tx);
@@ -555,7 +574,10 @@ export function renderHistoryResults(derived, ui) {
   let html = summaryHtml;
   for (const [, grp] of groups.entries()) {
     html += `<div class="settings-group-label">${escapeHtml(grp.label)} · ${grp.items.length} catatan</div>`;
-    html += `<div style="display:flex;flex-direction:column;gap:8px;">${grp.items.map((tx) => renderTransactionRow(tx, derived.walletsById, derived.categoriesById, blur)).join("")}</div>`;
+    html += `<div class="card grouped-card">${grp.items.map((tx) => renderCompactTransactionRow(tx, derived.walletsById, derived.categoriesById, blur)).join("")}</div>`;
+  }
+  if (remaining > 0) {
+    html += `<button type="button" class="btn btn-outline btn-block" data-action="load-more-history">Tampilkan lebih banyak (${remaining} lagi)</button>`;
   }
   return html;
 }
@@ -785,13 +807,13 @@ export function renderProfil(derived, ui) {
       </button>
     </div>
 
-    <section class="profile-id-card" data-motion-card data-action="open-profile-modal" role="button" tabindex="0">
+    <section class="profile-id-card crystal-shimmer" data-motion-card data-action="open-profile-modal" role="button" tabindex="0">
       <img src="./icons/mascot-avatar.png" alt="" class="profile-watermark" aria-hidden="true" />
       <div class="profile-id-top">
-        <span class="icon-tile" style="background:rgba(255,255,255,0.16);">${iconSvg("wallet", 18)}</span>
+        <span class="icon-tile" style="background:rgba(255,255,255,0.18);">${iconSvg("wallet", 18)}</span>
         <div>
           <div style="font-weight:800;font-size:15px;">SakuKu</div>
-          <div style="font-size:12px;color:rgba(255,255,255,0.78);">Asisten keuangan &amp; jadwal lokal</div>
+          <div style="font-size:12px;color:rgba(255,255,255,0.82);">Asisten keuangan &amp; jadwal lokal</div>
         </div>
       </div>
       <div class="profile-id-main">
@@ -802,7 +824,7 @@ export function renderProfil(derived, ui) {
         </div>
       </div>
       <div class="profile-pills">
-        <span class="profile-pill">v2.0.0 Lokal</span>
+        <span class="profile-pill">v3.0.0 Lokal</span>
         <span class="profile-pill">${activeWalletsCount} dompet</span>
         <span class="profile-pill">Siklus Tgl ${prefs.paydayStartDay}</span>
         <span class="profile-pill">${derived.schedules.length} jadwal</span>
@@ -900,10 +922,11 @@ export function renderProfil(derived, ui) {
           <div style="padding:10px 16px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
             ${derived.quickPresets.map((p) => `
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <div>
+                <div style="min-width:0;flex:1;">
                   <div style="font-size:14px;font-weight:600;">${escapeHtml(p.title)}</div>
-                  <div class="muted-text tnum" style="font-size:12px;">${escapeHtml(MoneyFormatter.formatRupiah(p.amount))}</div>
+                  <div class="muted-text tnum" style="font-size:12px;">${escapeHtml(MoneyFormatter.formatRupiah(p.amount))} · ${p.type === TransactionType.INCOME ? "Masuk" : "Keluar"}</div>
                 </div>
+                <button type="button" class="icon-btn" data-action="edit-preset" data-id="${escapeHtml(p.id)}" aria-label="Edit template">${iconSvg("edit", 16)}</button>
                 <button type="button" class="icon-btn" data-action="delete-preset" data-id="${escapeHtml(p.id)}" aria-label="Hapus template">${iconSvg("trash", 16)}</button>
               </div>
             `).join("")}
@@ -960,6 +983,17 @@ export function renderProfil(derived, ui) {
           </div>
           <button type="button" class="toggle-switch ${prefs.privacyBlurEnabled ? "on" : ""}" data-action="toggle-blur" role="switch" aria-checked="${prefs.privacyBlurEnabled}" aria-label="Samarkan saldo"></button>
         </div>
+        <div style="padding:12px 16px 16px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:13.5px;font-weight:700;">Suasana Cuaca Langit</div>
+          <div class="muted-text" style="font-size:12px;">Langit berubah otomatis mengikuti jam perangkat (Pagi, Siang, Sore, Malam Terang Bulan) + efek cuaca.</div>
+          <div class="chip-row">
+            ${WEATHER_MOOD_OPTIONS.map((opt) => `
+              <button type="button" class="chip ${(prefs.weatherMood || WeatherMood.AUTO) === opt.id ? "selected" : ""}" data-action="set-weather-mood" data-mood="${opt.id}" style="display:inline-flex;align-items:center;gap:5px;">
+                ${iconSvg(opt.icon, 14)} ${escapeHtml(opt.label)}
+              </button>
+            `).join("")}
+          </div>
+        </div>
       </div>
     </div>
 
@@ -978,7 +1012,7 @@ export function renderProfil(derived, ui) {
           }
         </div>
         <div style="padding:14px 16px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:10px;">
-          <div class="muted-text">Semua data tersimpan lokal di IndexedDB. File backup JSON v2 kompatibel penuh dengan SakuKu Android v2.0.0.</div>
+          <div class="muted-text">Semua data tersimpan lokal di IndexedDB. File backup JSON v2 kompatibel penuh dengan SakuKu Android v3.0.0.</div>
           <div class="btn-row">
             <button type="button" class="btn btn-outline" data-action="export-csv">${iconSvg("download", 16)} Export CSV</button>
             <button type="button" class="btn btn-primary" data-action="export-json">${iconSvg("download", 16)} Backup JSON</button>
@@ -1018,6 +1052,7 @@ export function renderModal(modal, derived) {
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
         <form class="sheet-panel" id="tx-form">
+          <div class="sheet-handle" aria-hidden="true"></div>
           <div class="modal-head">
             <h2 class="modal-title" data-word-reveal>${f.existingId ? "Ubah Transaksi" : "Catat Transaksi"}</h2>
             <div style="display:flex;gap:4px;">
@@ -1032,9 +1067,27 @@ export function renderModal(modal, derived) {
             `).join("")}
           </div>
 
+          ${!f.existingId && derived.quickPresets.length > 0 ? `
+            <div class="field">
+              <span class="field-label">Isi Cepat dari Template</span>
+              <div class="chip-row">
+                ${derived.quickPresets.map((p) => `
+                  <button type="button" class="chip" data-action="tx-apply-preset" data-id="${escapeHtml(p.id)}" style="display:inline-flex;align-items:center;gap:5px;">
+                    ${iconSvg("bolt", 13)} ${escapeHtml(p.title)} · ${escapeHtml(MoneyFormatter.formatRupiah(p.amount))}
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+          ` : ""}
+
           <div class="field">
             <label class="field-label" for="tx-amount-input">Nominal (Rp)</label>
             <input id="tx-amount-input" type="text" inputmode="numeric" class="field-input tnum" placeholder="Contoh: 50000" value="${escapeHtml(f.amountDigits)}" required />
+            <div class="chip-row">
+              ${[10000, 25000, 50000, 100000].map((inc) => `
+                <button type="button" class="amount-quick-pill tnum" data-action="tx-add-amount" data-delta="${inc}">+${inc / 1000}rb</button>
+              `).join("")}
+            </div>
             <div class="field-hint tnum">${parsedAmt ? escapeHtml(MoneyFormatter.formatRupiah(parsedAmt)) : ""}</div>
             ${modal.errorField === "amount" ? `<div class="field-error">${escapeHtml(modal.errorMessage)}</div>` : ""}
           </div>
@@ -1088,6 +1141,7 @@ export function renderModal(modal, derived) {
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
         <form class="sheet-panel" id="schedule-form">
+          <div class="sheet-handle" aria-hidden="true"></div>
           <div class="modal-head">
             <h2 class="modal-title" data-word-reveal>${f.existingId ? "Ubah Jadwal" : "Tambah Jadwal & Pengingat"}</h2>
             <div style="display:flex;gap:4px;">
@@ -1375,33 +1429,51 @@ export function renderModal(modal, derived) {
 
   if (modal.kind === "PRESET") {
     const f = modal.form;
-    const expenseCats = derived.categories.filter((c) => c.type === TransactionType.EXPENSE);
+    const presetType = f.type === TransactionType.INCOME ? TransactionType.INCOME : TransactionType.EXPENSE;
+    const matchingCats = derived.categories.filter((c) => c.type === presetType);
     const activeWallets = derived.walletsWithBalance.filter((w) => !w.wallet.isArchived).map((w) => w.wallet);
     return `
       <div class="modal-backdrop center" data-action="backdrop-close">
         <form class="dialog-panel" id="preset-form">
           <div class="modal-head">
-            <h2 class="modal-title">Tambah Template Cepat</h2>
-            <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
+            <h2 class="modal-title">${f.existingId ? "Ubah Template Cepat" : "Tambah Template Cepat"}</h2>
+            <div style="display:flex;gap:4px;">
+              ${f.existingId ? `<button type="button" class="icon-btn" style="color:var(--expense);" data-action="delete-preset" data-id="${escapeHtml(f.existingId)}" aria-label="Hapus template">${iconSvg("trash", 18)}</button>` : ""}
+              <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
+            </div>
+          </div>
+          <div class="glass-segmented">
+            <button type="button" class="glass-seg-btn ${presetType === TransactionType.EXPENSE ? "active" : ""}" data-action="preset-set-type" data-type="EXPENSE">Pengeluaran</button>
+            <button type="button" class="glass-seg-btn ${presetType === TransactionType.INCOME ? "active" : ""}" data-action="preset-set-type" data-type="INCOME">Pemasukan</button>
           </div>
           <div class="field">
             <label class="field-label" for="preset-title-input">Label Tombol</label>
-            <input id="preset-title-input" type="text" maxlength="24" class="field-input" value="${escapeHtml(f.title)}" placeholder="Bensin Motor" required />
+            <input id="preset-title-input" type="text" maxlength="24" class="field-input" value="${escapeHtml(f.title)}" placeholder="Contoh: Kopi / Bensin" required />
           </div>
           <div class="field">
             <label class="field-label" for="preset-amount-input">Nominal (Rp)</label>
             <input id="preset-amount-input" type="text" inputmode="numeric" class="field-input tnum" value="${escapeHtml(f.amountDigits)}" required />
           </div>
-          <div class="chip-row">
-            ${expenseCats.map((c) => `<button type="button" class="chip ${f.categoryId === c.id ? "selected" : ""}" data-action="preset-set-cat" data-id="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>`).join("")}
+          <div class="field">
+            <label class="field-label" for="preset-note-input">Catatan Default (Opsional)</label>
+            <input id="preset-note-input" type="text" maxlength="120" class="field-input" value="${escapeHtml(f.note || "")}" placeholder="Otomatis ikut tercatat saat 1-tap" />
           </div>
-          <div class="chip-row">
-            ${activeWallets.map((w) => `<button type="button" class="chip ${f.walletId === w.id ? "selected" : ""}" data-action="preset-set-wallet" data-id="${escapeHtml(w.id)}">${escapeHtml(w.name)}</button>`).join("")}
+          <div class="field">
+            <span class="field-label">Kategori</span>
+            <div class="chip-row">
+              ${matchingCats.map((c) => `<button type="button" class="chip ${f.categoryId === c.id ? "selected" : ""}" data-action="preset-set-cat" data-id="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>`).join("")}
+            </div>
+          </div>
+          <div class="field">
+            <span class="field-label">Dompet</span>
+            <div class="chip-row">
+              ${activeWallets.map((w) => `<button type="button" class="chip ${f.walletId === w.id ? "selected" : ""}" data-action="preset-set-wallet" data-id="${escapeHtml(w.id)}">${escapeHtml(w.name)}</button>`).join("")}
+            </div>
           </div>
           ${modal.error ? `<div class="field-error">${escapeHtml(modal.error)}</div>` : ""}
           <div class="btn-row">
             <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
-            <button type="submit" class="btn btn-primary">Simpan</button>
+            <button type="submit" class="btn btn-primary">${f.existingId ? "Perbarui" : "Simpan"}</button>
           </div>
         </form>
       </div>

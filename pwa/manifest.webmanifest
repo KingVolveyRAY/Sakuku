@@ -1,13 +1,13 @@
 {
   "name": "SakuKu - Keuangan & Jadwal Pribadi",
   "short_name": "SakuKu",
-  "description": "Aplikasi pencatatan uang pribadi, jadwal kerja, hari libur nasional, target tabungan, dan pengingat Dynamic Island offline-first v2.0.0 dengan antarmuka Liquid Glass.",
+  "description": "Aplikasi pencatatan uang pribadi satset 1-tap, jadwal kerja, hari libur nasional, target tabungan, dan pengingat Dynamic Island offline-first v3.0.0 dengan antarmuka Crystal Liquid Glass.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#070C1B",
-  "theme_color": "#070C1B",
+  "background_color": "#07122E",
+  "theme_color": "#07122E",
   "lang": "id",
   "categories": ["finance", "productivity", "utilities"],
   "icons": [

@@ -18,6 +18,7 @@ import com.sakuku.app.data.local.WalletType
 import com.sakuku.app.data.preferences.ThemeMode
 import com.sakuku.app.data.preferences.UserPreferences
 import com.sakuku.app.data.preferences.UserPreferencesRepository
+import com.sakuku.app.data.preferences.WeatherMood
 import com.sakuku.app.domain.FinanceCalculator
 import com.sakuku.app.domain.ScheduleCalculator
 import com.sakuku.app.domain.ValidationResult
@@ -211,6 +212,7 @@ class SakuKuRepository(
     }
 
     suspend fun saveQuickPreset(
+        existingId: String? = null,
         title: String,
         type: TransactionType,
         amount: Long,
@@ -221,20 +223,39 @@ class SakuKuRepository(
         val trimmedTitle = title.trim()
         if (trimmedTitle.isEmpty()) return Result.failure(IllegalArgumentException("Nama template wajib diisi"))
         if (amount <= 0L) return Result.failure(IllegalArgumentException("Nominal template harus lebih dari Rp 0"))
-        val nextSort = (dao.getQuickPresetsOnce().maxOfOrNull { it.sortOrder } ?: 0) + 1
+        val existingList = dao.getQuickPresetsOnce()
+        val existing = existingId?.let { id -> existingList.firstOrNull { it.id == id } }
+        val sortOrder = existing?.sortOrder ?: ((existingList.maxOfOrNull { it.sortOrder } ?: 0) + 1)
         dao.upsertQuickPreset(
             QuickPresetEntity(
-                id = UUID.randomUUID().toString(),
+                id = existing?.id ?: UUID.randomUUID().toString(),
                 title = trimmedTitle.take(24),
                 type = type,
                 amount = amount,
                 categoryId = categoryId,
                 walletId = walletId,
                 note = note.trim().take(120),
-                sortOrder = nextSort
+                sortOrder = sortOrder
             )
         )
         return Result.success(Unit)
+    }
+
+    suspend fun instantLogQuickPreset(preset: QuickPresetEntity): Result<String> {
+        val wallets = dao.getAllWalletsOnce().filter { !it.isArchived }
+        val walletId = wallets.firstOrNull { it.id == preset.walletId }?.id
+            ?: wallets.firstOrNull()?.id
+            ?: return Result.failure(IllegalStateException("Tidak ada dompet aktif"))
+        return saveTransaction(
+            existingId = null,
+            type = preset.type,
+            amount = preset.amount,
+            walletId = walletId,
+            targetWalletId = null,
+            categoryId = preset.categoryId,
+            note = preset.note.ifBlank { preset.title },
+            occurredAt = System.currentTimeMillis()
+        )
     }
 
     suspend fun deleteQuickPreset(id: String) {
@@ -438,4 +459,6 @@ class SakuKuRepository(
     suspend fun setProfile(displayName: String, role: String) = prefsRepo.setProfile(displayName, role)
     suspend fun setShowIndonesianHolidays(enabled: Boolean) = prefsRepo.setShowIndonesianHolidays(enabled)
     suspend fun setDynamicIslandEnabled(enabled: Boolean) = prefsRepo.setDynamicIslandEnabled(enabled)
+    suspend fun setWeatherMood(mood: WeatherMood) = prefsRepo.setWeatherMood(mood)
+    suspend fun setCompactMode(enabled: Boolean) = prefsRepo.setCompactMode(enabled)
 }

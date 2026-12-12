@@ -1,4 +1,4 @@
-const CACHE_NAME = "sakuku-pwa-v2.0.0";
+const CACHE_NAME = "sakuku-pwa-v3.0.0";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -21,6 +21,7 @@ const PRECACHE_ASSETS = [
   "./src/ui/icons.js",
   "./src/ui/views.js",
   "./src/ui/motionEngine.js",
+  "./src/ui/skyEngine.js",
 ];
 
 self.addEventListener("install", (event) => {

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +65,7 @@ import com.sakuku.app.ui.components.DonutProgressRing
 import com.sakuku.app.ui.components.EmptyStateView
 import com.sakuku.app.ui.components.GlassCircleButton
 import com.sakuku.app.ui.components.LiquidGlassCard
+import com.sakuku.app.ui.components.ObserveScrollForDock
 import com.sakuku.app.ui.components.WordRevealHeading
 import com.sakuku.app.ui.theme.SakuKuNumericStyles
 import com.sakuku.app.ui.theme.SakuKuRadius
@@ -82,6 +84,7 @@ private val dayShortFmt = DateTimeFormatter.ofPattern("EEE, d MMM", calLocale)
 @Composable
 fun JadwalScreen(
     state: MainUiState,
+    onDockCompactChange: (Boolean) -> Unit,
     onAddScheduleForDate: (LocalDate) -> Unit,
     onEditSchedule: (ScheduleEntity) -> Unit,
     onCompleteSchedule: (ScheduleEntity, Boolean) -> Unit,
@@ -91,6 +94,8 @@ fun JadwalScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = SakuKuThemeTokens.colors
+    val listState = rememberLazyListState()
+    ObserveScrollForDock(listState = listState, onDockCompactChange = onDockCompactChange)
     val today = remember { LocalDate.now() }
     var displayedMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(today) }
@@ -123,6 +128,7 @@ fun JadwalScreen(
     val topPadding = if (state.activeIsland != null) 74.dp else 10.dp
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),

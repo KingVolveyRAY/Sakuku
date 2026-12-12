@@ -1,7 +1,14 @@
 package com.sakuku.app.ui.screens
 
 import androidx.biometric.BiometricManager
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,10 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
@@ -43,10 +52,10 @@ import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SettingsBrightness
-import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,6 +80,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -84,10 +94,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakuku.app.R
 import com.sakuku.app.data.local.CategoryEntity
+import com.sakuku.app.data.local.QuickPresetEntity
 import com.sakuku.app.data.local.TransactionType
 import com.sakuku.app.data.local.WalletEntity
 import com.sakuku.app.data.local.WalletType
 import com.sakuku.app.data.preferences.ThemeMode
+import com.sakuku.app.data.preferences.WeatherMood
 import com.sakuku.app.domain.MoneyFormatter
 import com.sakuku.app.notification.DynamicIslandNotifier
 import com.sakuku.app.ui.MainUiState
@@ -95,6 +107,7 @@ import com.sakuku.app.ui.components.GlassCircleButton
 import com.sakuku.app.ui.components.GlassIconTile
 import com.sakuku.app.ui.components.IconCatalog
 import com.sakuku.app.ui.components.LiquidGlassCard
+import com.sakuku.app.ui.components.ObserveScrollForDock
 import com.sakuku.app.ui.theme.SakuKuNumericStyles
 import com.sakuku.app.ui.theme.SakuKuRadius
 import com.sakuku.app.ui.theme.SakuKuSpacing
@@ -103,9 +116,11 @@ import com.sakuku.app.ui.theme.SakuKuThemeTokens
 @Composable
 fun ProfilScreen(
     state: MainUiState,
+    onDockCompactChange: (Boolean) -> Unit,
     onOpenStats: () -> Unit,
     onUpdateProfile: (displayName: String, role: String) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetWeatherMood: (WeatherMood) -> Unit,
     onSetPrivacyBlur: (Boolean) -> Unit,
     onSetPaydayStartDay: (Int) -> Unit,
     onSetBiometricLock: (Boolean) -> Unit,
@@ -116,7 +131,7 @@ fun ProfilScreen(
     onToggleWalletArchived: (WalletEntity) -> Unit,
     onSaveCustomCategory: (name: String, type: TransactionType, iconKey: String, colorToken: String) -> Unit,
     onDeleteCustomCategory: (CategoryEntity) -> Unit,
-    onSaveQuickPreset: (title: String, type: TransactionType, amount: Long, categoryId: String, walletId: String, note: String) -> Unit,
+    onSaveQuickPreset: (existingId: String?, title: String, type: TransactionType, amount: Long, categoryId: String, walletId: String, note: String) -> Unit,
     onDeleteQuickPreset: (String) -> Unit,
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
@@ -125,6 +140,8 @@ fun ProfilScreen(
 ) {
     val colors = SakuKuThemeTokens.colors
     val context = LocalContext.current
+    val listState = rememberLazyListState()
+    ObserveScrollForDock(listState = listState, onDockCompactChange = onDockCompactChange)
     val isXiaomiPoco = remember { DynamicIslandNotifier.isXiaomiOrPocoDevice() }
     val activeWalletCount = state.walletsWithBalance.count { !it.wallet.isArchived }
 
@@ -134,13 +151,26 @@ fun ProfilScreen(
     var editingWallet by remember { mutableStateOf<WalletEntity?>(null) }
     var showCategoryDialog by remember { mutableStateOf(false) }
     var showPresetDialog by remember { mutableStateOf(false) }
+    var editingPreset by remember { mutableStateOf<QuickPresetEntity?>(null) }
     var expandWallets by remember { mutableStateOf(false) }
     var expandPresets by remember { mutableStateOf(false) }
     var expandCategories by remember { mutableStateOf(false) }
 
+    val shimmerTransition = rememberInfiniteTransition(label = "profil_card_shimmer")
+    val shimmerX by shimmerTransition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3_800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "profil_shimmer_x"
+    )
+
     val topPadding = if (state.activeIsland != null) 74.dp else 10.dp
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
@@ -169,6 +199,7 @@ fun ProfilScreen(
 
         // Hero SakuKu Profile ID Glass Card matching Screenshot 4!
         item(key = "profil_hero_card") {
+            // Hero SakuKu Profile ID Crystal Card with LIVE SHIMMERING GLASS SWEEP!
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -176,21 +207,37 @@ fun ProfilScreen(
                     .background(
                         Brush.linearGradient(
                             colors = if (colors.isDark) {
-                                listOf(Color(0xFF193572), Color(0xFF12234C), Color(0xFF0E1B3B))
+                                listOf(Color(0xFF1D4491).copy(alpha = 0.72f), Color(0xFF122759).copy(alpha = 0.62f), Color(0xFF0E3B43).copy(alpha = 0.64f))
                             } else {
-                                listOf(Color(0xFF2563EB), Color(0xFF1D4ED8), Color(0xFF0F766E))
+                                listOf(Color(0xFF2563EB).copy(alpha = 0.88f), Color(0xFF1D4ED8).copy(alpha = 0.84f), Color(0xFF0F766E).copy(alpha = 0.82f))
                             }
                         )
                     )
                     .border(
                         BorderStroke(
-                            1.dp,
-                            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f)))
+                            1.25.dp,
+                            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.14f), Color(0xFF6EE7B7).copy(alpha = 0.36f)))
                         ),
                         RoundedCornerShape(28.dp)
                     )
                     .clickable { showProfileDialog = true }
             ) {
+                // Animated sweeping crystal glass shimmer across the entire profile card!
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val sx = size.width * shimmerX
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.22f),
+                                Color(0xFF7DD3FC).copy(alpha = 0.14f),
+                                Color.Transparent
+                            ),
+                            start = Offset(sx - size.width * 0.30f, 0f),
+                            end = Offset(sx + size.width * 0.30f, size.height)
+                        )
+                    )
+                }
                 // Subtle mascot watermark on bottom right like Screenshot 4
                 Image(
                     painter = painterResource(id = R.drawable.sakuku_mascot_avatar),
@@ -199,7 +246,7 @@ fun ProfilScreen(
                     modifier = Modifier
                         .size(160.dp)
                         .align(Alignment.BottomEnd)
-                        .alpha(0.11f)
+                        .alpha(0.13f)
                 )
 
                 Column(
@@ -283,7 +330,7 @@ fun ProfilScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        HeroProfilePill("v2.0.0 Lokal")
+                        HeroProfilePill("v3.0.0 Lokal")
                         HeroProfilePill("$activeWalletCount dompet")
                         HeroProfilePill("Siklus Tgl ${state.preferences.paydayStartDay}")
                     }
@@ -306,7 +353,7 @@ fun ProfilScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     GlassIconTile(
-                        icon = Icons.Outlined.TrendingUp,
+                        icon = Icons.AutoMirrored.Outlined.TrendingUp,
                         backgroundColor = Color(0xFF9381FF),
                         size = 42.dp,
                         cornerRadius = 13.dp
@@ -465,13 +512,16 @@ fun ProfilScreen(
                                     Text(preset.title, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                                     Text(MoneyFormatter.formatRupiah(preset.amount), style = SakuKuNumericStyles.captionAmount, color = colors.textMuted)
                                 }
+                                IconButton(onClick = { editingPreset = preset; showPresetDialog = true }) {
+                                    Icon(Icons.Outlined.Edit, contentDescription = "Ubah ${preset.title}", tint = colors.accentBlue)
+                                }
                                 IconButton(onClick = { onDeleteQuickPreset(preset.id) }) {
                                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus template", tint = colors.textMuted)
                                 }
                             }
                         }
                         OutlinedButton(
-                            onClick = { showPresetDialog = true },
+                            onClick = { editingPreset = null; showPresetDialog = true },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -566,6 +616,29 @@ fun ProfilScreen(
                     checked = state.preferences.privacyBlurEnabled,
                     onCheckedChange = onSetPrivacyBlur
                 )
+                HorizontalDivider(color = colors.border.copy(alpha = 0.55f))
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        GlassIconTile(icon = Icons.Outlined.WbSunny, backgroundColor = Color(0xFF0EA5E9))
+                        Column {
+                            Text("Suasana Cuaca Langit", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                            Text("Otomatis mengikuti jam HP (pagi/siang/sore/malam) atau pilih manual", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(WeatherMood.entries) { mood ->
+                            GlassPillSelectChip(
+                                label = mood.label,
+                                selected = state.preferences.weatherMood == mood,
+                                accent = colors.accentBlue,
+                                onClick = { onSetWeatherMood(mood) }
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -767,9 +840,10 @@ fun ProfilScreen(
     if (showPresetDialog) {
         PresetEditorDialogV2(
             state = state,
+            existing = editingPreset,
             onDismiss = { showPresetDialog = false },
-            onSave = { title, type, amount, catId, walletId, note ->
-                onSaveQuickPreset(title, type, amount, catId, walletId, note)
+            onSave = { existingId, title, type, amount, catId, walletId, note ->
+                onSaveQuickPreset(existingId, title, type, amount, catId, walletId, note)
                 showPresetDialog = false
             }
         )
@@ -1028,31 +1102,45 @@ private fun CategoryEditorDialogV2(
 }
 
 @Composable
-private fun PresetEditorDialogV2(
+fun PresetEditorDialogV2(
     state: MainUiState,
+    existing: QuickPresetEntity? = null,
     onDismiss: () -> Unit,
-    onSave: (title: String, type: TransactionType, amount: Long, categoryId: String, walletId: String, note: String) -> Unit
+    onSave: (existingId: String?, title: String, type: TransactionType, amount: Long, categoryId: String, walletId: String, note: String) -> Unit
 ) {
     val colors = SakuKuThemeTokens.colors
     val activeWallets = state.walletsWithBalance.filter { !it.wallet.isArchived }.map { it.wallet }
-    val expenseCats = state.categories.filter { it.type == TransactionType.EXPENSE }
+    var type by remember(existing?.id) { mutableStateOf(existing?.type ?: TransactionType.EXPENSE) }
+    val matchingCats = state.categories.filter { it.type == type }
 
-    var title by remember { mutableStateOf("") }
-    var amountDigits by remember { mutableStateOf("") }
-    var categoryId by remember { mutableStateOf(expenseCats.firstOrNull()?.id.orEmpty()) }
-    var walletId by remember { mutableStateOf(activeWallets.firstOrNull()?.id.orEmpty()) }
+    var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
+    var amountDigits by remember(existing?.id) { mutableStateOf(existing?.amount?.toString() ?: "") }
+    var categoryId by remember(existing?.id, type) {
+        mutableStateOf(
+            existing?.categoryId?.takeIf { id -> matchingCats.any { it.id == id } }
+                ?: matchingCats.firstOrNull()?.id.orEmpty()
+        )
+    }
+    var walletId by remember(existing?.id) {
+        mutableStateOf(existing?.walletId ?: activeWallets.firstOrNull()?.id.orEmpty())
+    }
+    var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tambah Template Cepat") },
+        title = { Text(if (existing == null) "Tambah Template Cepat" else "Ubah Template Cepat") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = type == TransactionType.EXPENSE, onClick = { type = TransactionType.EXPENSE }, label = { Text("Pengeluaran") })
+                    FilterChip(selected = type == TransactionType.INCOME, onClick = { type = TransactionType.INCOME }, label = { Text("Pemasukan") })
+                }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(24); error = null },
                     label = { Text("Label Tombol") },
-                    placeholder = { Text("Contoh: Bensin Motor") },
+                    placeholder = { Text("Contoh: Kopi / Bensin Motor") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1061,11 +1149,21 @@ private fun PresetEditorDialogV2(
                     onValueChange = { amountDigits = MoneyFormatter.sanitizeDigits(it); error = null },
                     label = { Text("Nominal (Rp)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    supportingText = {
+                        MoneyFormatter.parsePositiveRupiahInput(amountDigits)?.let { Text(MoneyFormatter.formatRupiah(it)) }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(120) },
+                    label = { Text("Catatan (Opsional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(expenseCats, key = { it.id }) { cat ->
+                    items(matchingCats, key = { it.id }) { cat ->
                         FilterChip(
                             selected = categoryId == cat.id,
                             onClick = { categoryId = cat.id },
@@ -1092,10 +1190,10 @@ private fun PresetEditorDialogV2(
                     if (title.isBlank()) error = "Label wajib diisi"
                     else if (amt == null) error = "Nominal harus lebih dari Rp 0"
                     else if (categoryId.isBlank() || walletId.isBlank()) error = "Pilih kategori dan dompet"
-                    else onSave(title.trim(), TransactionType.EXPENSE, amt, categoryId, walletId, title.trim())
+                    else onSave(existing?.id, title.trim(), type, amt, categoryId, walletId, note.trim().ifBlank { title.trim() })
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-            ) { Text("Simpan") }
+            ) { Text(if (existing == null) "Simpan" else "Perbarui") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
     )

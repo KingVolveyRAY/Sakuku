@@ -11,6 +11,7 @@ import {
   ScheduleStatus,
   ThemeMode,
   TransactionType,
+  WeatherMood,
   createId,
 } from "../domain/finance.js";
 
@@ -38,6 +39,7 @@ const DEFAULT_PREFS = Object.freeze({
   profileRole: "Keuangan & Jadwal Pribadi",
   showIndonesianHolidays: true,
   dynamicIslandEnabled: true,
+  weatherMood: WeatherMood.AUTO,
 });
 
 function reqToPromise(req) {
@@ -494,26 +496,49 @@ export class SakuKuStorage {
     await txDone(tx);
   }
 
-  async saveQuickPreset({ title, type, amount, categoryId, walletId, note }) {
+  async saveQuickPreset({ existingId = null, title, type = TransactionType.EXPENSE, amount, categoryId, walletId, note }) {
     const trimmed = String(title ?? "").trim();
     if (!trimmed || !Number.isSafeInteger(amount) || amount <= 0) {
       return { ok: false, message: "Judul dan nominal preset wajib valid" };
     }
     await this.init();
     const snapshot = await this.loadSnapshot();
+    const existing = existingId ? snapshot.quickPresets.find((p) => p.id === existingId) : null;
+    const safeType = type === TransactionType.INCOME ? TransactionType.INCOME : TransactionType.EXPENSE;
     const tx = this.db.transaction(["quick_presets"], "readwrite");
     tx.objectStore("quick_presets").put({
-      id: createId("preset"),
+      id: existing?.id || createId("preset"),
       title: trimmed.slice(0, 24),
-      type,
+      type: safeType,
       amount,
       categoryId,
       walletId,
-      note: String(note ?? "").trim().slice(0, 120),
-      sortOrder: snapshot.quickPresets.length + 1,
+      note: String(note ?? trimmed).trim().slice(0, 120),
+      sortOrder: existing?.sortOrder ?? (snapshot.quickPresets.length + 1),
     });
     await txDone(tx);
-    return { ok: true };
+    return { ok: true, isEdit: Boolean(existing) };
+  }
+
+  async instantLogQuickPreset(preset) {
+    if (!preset) return { ok: false, message: "Template tidak ditemukan" };
+    await this.init();
+    const snapshot = await this.loadSnapshot();
+    const walletExists = snapshot.wallets.some((w) => !w.isArchived && w.id === preset.walletId);
+    const walletId = walletExists ? preset.walletId : (snapshot.wallets.find((w) => !w.isArchived)?.id || "");
+    const safeType = preset.type === TransactionType.INCOME ? TransactionType.INCOME : TransactionType.EXPENSE;
+    const catExists = snapshot.categories.some((c) => c.id === preset.categoryId && c.type === safeType);
+    const categoryId = catExists ? preset.categoryId : (snapshot.categories.find((c) => c.type === safeType)?.id || "");
+    return this.saveTransaction({
+      existingId: null,
+      type: safeType,
+      amount: preset.amount,
+      walletId,
+      targetWalletId: null,
+      categoryId,
+      note: preset.note || preset.title,
+      occurredAt: Date.now(),
+    });
   }
 
   async deleteQuickPreset(id) {

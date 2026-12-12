@@ -18,6 +18,7 @@ import com.sakuku.app.data.local.WalletEntity
 import com.sakuku.app.data.local.WalletType
 import com.sakuku.app.data.preferences.ThemeMode
 import com.sakuku.app.data.preferences.UserPreferences
+import com.sakuku.app.data.preferences.WeatherMood
 import com.sakuku.app.data.repository.SakuKuRepository
 import com.sakuku.app.domain.BudgetProgressItem
 import com.sakuku.app.domain.CategoryBreakdownItem
@@ -67,6 +68,7 @@ data class ActiveIslandSession(
 sealed interface UiEvent {
     data class ShowMessage(val text: String) : UiEvent
     data class ShowUndoDelete(val transactionId: String, val message: String) : UiEvent
+    data class ShowUndoInstantLog(val transactionId: String, val message: String) : UiEvent
     data class ShowError(val text: String) : UiEvent
     data class LaunchExportJson(val content: String) : UiEvent
     data class LaunchExportCsv(val content: String) : UiEvent
@@ -286,6 +288,17 @@ class MainViewModel(
                 DynamicIslandNotifier.dismiss(appContext)
             }
         }
+    }
+
+    fun setWeatherMood(mood: WeatherMood) {
+        viewModelScope.launch {
+            repo.setWeatherMood(mood)
+            _events.send(UiEvent.ShowMessage("Suasana cuaca: ${mood.label}"))
+        }
+    }
+
+    fun setCompactMode(enabled: Boolean) {
+        viewModelScope.launch { repo.setCompactMode(enabled) }
     }
 
     fun triggerDynamicIslandTest() {
@@ -624,6 +637,7 @@ class MainViewModel(
     }
 
     fun saveQuickPreset(
+        existingId: String?,
         title: String,
         type: TransactionType,
         amount: Long,
@@ -632,9 +646,37 @@ class MainViewModel(
         note: String
     ) {
         viewModelScope.launch {
-            repo.saveQuickPreset(title, type, amount, categoryId, walletId, note)
-                .onSuccess { _events.send(UiEvent.ShowMessage("Template cepat tersimpan")) }
+            repo.saveQuickPreset(existingId, title, type, amount, categoryId, walletId, note)
+                .onSuccess {
+                    _events.send(
+                        UiEvent.ShowMessage(
+                            if (existingId == null) "Template cepat tersimpan" else "Template cepat diperbarui"
+                        )
+                    )
+                }
                 .onFailure { _events.send(UiEvent.ShowError(it.message ?: "Gagal menyimpan template")) }
+        }
+    }
+
+    fun instantLogQuickPreset(preset: QuickPresetEntity) {
+        viewModelScope.launch {
+            repo.instantLogQuickPreset(preset)
+                .onSuccess { txId ->
+                    _events.send(
+                        UiEvent.ShowUndoInstantLog(
+                            transactionId = txId,
+                            message = "${preset.title} (${com.sakuku.app.domain.MoneyFormatter.formatRupiah(preset.amount)}) tercatat"
+                        )
+                    )
+                }
+                .onFailure { _events.send(UiEvent.ShowError(it.message ?: "Gagal mencatat cepat")) }
+        }
+    }
+
+    fun cancelInstantTransaction(transactionId: String) {
+        viewModelScope.launch {
+            repo.softDeleteTransaction(transactionId)
+            _events.send(UiEvent.ShowMessage("Pencatatan cepat dibatalkan"))
         }
     }
 

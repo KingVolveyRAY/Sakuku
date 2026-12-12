@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  AtmosphereCalculator,
   BackupService,
   BudgetAlertLevel,
+  DayTimePhase,
   FinanceCalculator,
   IndonesianHolidays,
   MoneyFormatter,
@@ -12,6 +14,7 @@ import {
   ScheduleStatus,
   TransactionType,
   WalletType,
+  WeatherMood,
 } from "../src/domain/finance.js";
 
 test("wallet balances and cycle summary handle income, expense, transfer, archived, and deleted", () => {
@@ -198,4 +201,29 @@ test("BackupService supports v2 schedules & savingsGoals AND restores legacy v1 
   const parsedV1 = BackupService.parseAndValidateBackupJson(rawV1);
   assert.equal(parsedV1.ok, true);
   assert.equal(parsedV1.data.schedules.length, 0);
+});
+
+test("AtmosphereCalculator maps all 24 hours accurately and cycles WeatherMood", () => {
+  assert.equal(AtmosphereCalculator.phaseFromHour(5), DayTimePhase.MORNING);
+  assert.equal(AtmosphereCalculator.phaseFromHour(10), DayTimePhase.MORNING);
+  assert.equal(AtmosphereCalculator.phaseFromHour(11), DayTimePhase.NOON);
+  assert.equal(AtmosphereCalculator.phaseFromHour(14), DayTimePhase.NOON);
+  assert.equal(AtmosphereCalculator.phaseFromHour(15), DayTimePhase.EVENING);
+  assert.equal(AtmosphereCalculator.phaseFromHour(17), DayTimePhase.EVENING);
+  assert.equal(AtmosphereCalculator.phaseFromHour(18), DayTimePhase.NIGHT);
+  assert.equal(AtmosphereCalculator.phaseFromHour(21), DayTimePhase.NIGHT);
+  assert.equal(AtmosphereCalculator.phaseFromHour(0), DayTimePhase.NIGHT);
+  assert.equal(AtmosphereCalculator.phaseFromHour(4), DayTimePhase.NIGHT);
+
+  const nightMeta = AtmosphereCalculator.getPhaseMeta(DayTimePhase.NIGHT, WeatherMood.AUTO);
+  assert.equal(nightMeta.greeting, "Selamat malam,");
+  assert.equal(nightMeta.badgeLabel, "Malam · Terang Bulan");
+  assert.equal(nightMeta.iconKey, "moon");
+
+  const rainyMorning = AtmosphereCalculator.getPhaseMeta(DayTimePhase.MORNING, WeatherMood.RAINY);
+  assert.equal(rainyMorning.badgeLabel, "Pagi · Hujan");
+  assert.equal(rainyMorning.iconKey, "rain");
+
+  assert.equal(AtmosphereCalculator.nextWeatherMood(WeatherMood.AUTO), WeatherMood.CLEAR);
+  assert.equal(AtmosphereCalculator.nextWeatherMood(WeatherMood.CLOUDY), WeatherMood.AUTO);
 });

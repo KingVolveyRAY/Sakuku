@@ -7,6 +7,7 @@ import com.sakuku.app.data.local.ScheduleCategory
 import com.sakuku.app.data.local.ScheduleEntity
 import com.sakuku.app.data.local.ScheduleStatus
 import com.sakuku.app.notification.DynamicIslandPayloadBuilder
+import com.sakuku.app.ui.components.DayTimePhase
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.serialization.json.Json
@@ -118,5 +119,19 @@ class ScheduleAndIslandTest {
             ?.get("combinePicInfo")?.jsonObject
             ?.get("title")?.jsonPrimitive?.content
         assertEquals("15m", small)
+    }
+
+    @Test
+    fun dayTimePhase_mapsAllHoursToAccurateAtmosphere() {
+        assertEquals(DayTimePhase.MORNING, DayTimePhase.fromHour(5))
+        assertEquals(DayTimePhase.MORNING, DayTimePhase.fromHour(10))
+        assertEquals(DayTimePhase.NOON, DayTimePhase.fromHour(11))
+        assertEquals(DayTimePhase.NOON, DayTimePhase.fromHour(14))
+        assertEquals(DayTimePhase.EVENING, DayTimePhase.fromHour(15))
+        assertEquals(DayTimePhase.EVENING, DayTimePhase.fromHour(17))
+        assertEquals(DayTimePhase.NIGHT, DayTimePhase.fromHour(18))
+        assertEquals(DayTimePhase.NIGHT, DayTimePhase.fromHour(21))
+        assertEquals(DayTimePhase.NIGHT, DayTimePhase.fromHour(0))
+        assertEquals(DayTimePhase.NIGHT, DayTimePhase.fromHour(4))
     }
 }

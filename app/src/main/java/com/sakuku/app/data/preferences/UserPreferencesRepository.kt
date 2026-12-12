@@ -18,6 +18,14 @@ enum class ThemeMode {
     DARK
 }
 
+enum class WeatherMood(val label: String) {
+    AUTO("Otomatis"),
+    CLEAR("Cerah"),
+    WINDY("Berangin"),
+    RAINY("Hujan"),
+    CLOUDY("Berawan")
+}
+
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val privacyBlurEnabled: Boolean = false,
@@ -27,7 +35,9 @@ data class UserPreferences(
     val displayName: String = "Pengguna SakuKu",
     val profileRole: String = "Keuangan & Jadwal Pribadi",
     val showIndonesianHolidays: Boolean = true,
-    val dynamicIslandEnabled: Boolean = true
+    val dynamicIslandEnabled: Boolean = true,
+    val weatherMood: WeatherMood = WeatherMood.AUTO,
+    val compactMode: Boolean = false
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "sakuku_prefs")
@@ -44,12 +54,17 @@ class UserPreferencesRepository(private val context: Context) {
         val PROFILE_ROLE = stringPreferencesKey("profile_role")
         val SHOW_HOLIDAYS = booleanPreferencesKey("show_indonesian_holidays")
         val DYNAMIC_ISLAND = booleanPreferencesKey("dynamic_island_enabled")
+        val WEATHER_MOOD = stringPreferencesKey("weather_mood")
+        val COMPACT_MODE = booleanPreferencesKey("compact_mode")
     }
 
     val preferences: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
         val mode = runCatching {
             ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name)
         }.getOrDefault(ThemeMode.DARK)
+        val weather = runCatching {
+            WeatherMood.valueOf(prefs[Keys.WEATHER_MOOD] ?: WeatherMood.AUTO.name)
+        }.getOrDefault(WeatherMood.AUTO)
 
         UserPreferences(
             themeMode = mode,
@@ -60,7 +75,9 @@ class UserPreferencesRepository(private val context: Context) {
             displayName = prefs[Keys.DISPLAY_NAME]?.takeIf { it.isNotBlank() } ?: "Pengguna SakuKu",
             profileRole = prefs[Keys.PROFILE_ROLE]?.takeIf { it.isNotBlank() } ?: "Keuangan & Jadwal Pribadi",
             showIndonesianHolidays = prefs[Keys.SHOW_HOLIDAYS] ?: true,
-            dynamicIslandEnabled = prefs[Keys.DYNAMIC_ISLAND] ?: true
+            dynamicIslandEnabled = prefs[Keys.DYNAMIC_ISLAND] ?: true,
+            weatherMood = weather,
+            compactMode = prefs[Keys.COMPACT_MODE] ?: false
         )
     }
 
@@ -97,5 +114,13 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setDynamicIslandEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DYNAMIC_ISLAND] = enabled }
+    }
+
+    suspend fun setWeatherMood(mood: WeatherMood) {
+        context.dataStore.edit { it[Keys.WEATHER_MOOD] = mood.name }
+    }
+
+    suspend fun setCompactMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.COMPACT_MODE] = enabled }
     }
 }

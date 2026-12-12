@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SakuKu v2.0.0 · Keuangan & Jadwal Liquid Glass</title>
-  <meta name="description" content="Catat keuangan pribadi, jadwal kerja, hari libur nasional, target tabungan, dan pengingat Dynamic Island secara 100% offline-first dengan antarmuka Liquid Glass." />
+  <title>SakuKu v3.0.0 · Crystal Liquid Glass Keuangan & Jadwal</title>
+  <meta name="description" content="Catat keuangan pribadi satset 1-tap, jadwal kerja, hari libur nasional, target tabungan, dan Dynamic Island secara 100% offline-first dengan antarmuka Crystal Liquid Glass & langit hidup real-time." />
 
   <!-- PWA & iOS / macOS Home Screen Support -->
-  <meta name="theme-color" content="#070C1B" id="meta-theme-color" />
+  <meta name="theme-color" content="#07122E" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" id="meta-apple-status" />
@@ -21,11 +21,7 @@
 </head>
 <body>
   <div class="liquid-backdrop" aria-hidden="true">
-    <div class="sky-atmosphere"></div>
-    <div class="sky-sun-orb"></div>
-    <div class="liquid-orb orb-1"></div>
-    <div class="liquid-orb orb-2"></div>
-    <div class="liquid-orb orb-3"></div>
+    <canvas id="sky-canvas" class="sky-canvas"></canvas>
   </div>
 
   <div id="app" class="app-shell">

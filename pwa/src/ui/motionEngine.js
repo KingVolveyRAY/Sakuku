@@ -8,6 +8,47 @@ let tickerCallback = null;
 let gsapContext = null;
 let modalGsapContext = null;
 let motionCleanups = [];
+let dockCompactCallback = null;
+let lastScrollY = 0;
+let dockCompactState = false;
+let nativeScrollBound = false;
+
+function handleScrollPosition(y) {
+  const scrollY = Math.max(0, Number(y) || 0);
+  let nextCompact = dockCompactState;
+  if (scrollY < 32) {
+    nextCompact = false;
+  } else if (scrollY > lastScrollY + 8) {
+    nextCompact = true;
+  } else if (scrollY < lastScrollY - 10) {
+    nextCompact = false;
+  }
+  lastScrollY = scrollY;
+  if (nextCompact !== dockCompactState) {
+    dockCompactState = nextCompact;
+    dockCompactCallback?.(dockCompactState);
+  }
+}
+
+export function setDockScrollObserver(callback) {
+  dockCompactCallback = callback;
+  if (!nativeScrollBound) {
+    nativeScrollBound = true;
+    window.addEventListener(
+      "scroll",
+      () => {
+        handleScrollPosition(window.scrollY || document.documentElement.scrollTop || 0);
+      },
+      { passive: true }
+    );
+  }
+}
+
+export function resetDockCompact() {
+  lastScrollY = 0;
+  dockCompactState = false;
+  dockCompactCallback?.(false);
+}
 
 function prefersReducedMotion() {
   return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -34,9 +75,10 @@ export function initSmoothScroll() {
     touchMultiplier: 1.35,
   });
 
-  if (ScrollTrigger) {
-    lenisInstance.on("scroll", ScrollTrigger.update);
-  }
+  lenisInstance.on("scroll", (e) => {
+    if (ScrollTrigger) ScrollTrigger.update();
+    handleScrollPosition(e?.scroll ?? window.scrollY ?? 0);
+  });
 
   if (gsap) {
     tickerCallback = (time) => {
@@ -67,6 +109,7 @@ export function smoothScrollToTop() {
   } else {
     window.scrollTo({ top: 0, behavior: "auto" });
   }
+  resetDockCompact();
 }
 
 function splitHeadingIntoWords(el) {
