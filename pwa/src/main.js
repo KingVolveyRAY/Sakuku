@@ -5,6 +5,8 @@ import {
   FinanceCalculator,
   MoneyFormatter,
   PaydayCycle,
+  ScheduleCalculator,
+  ScheduleCategory,
   ThemeMode,
   TransactionType,
   WalletType,
@@ -20,23 +22,25 @@ import {
   smoothScrollToTop,
 } from "./ui/motionEngine.js";
 import {
-  renderAnggaran,
   renderBeranda,
+  renderDynamicIsland,
   renderHistoryResults,
+  renderJadwal,
   renderLockScreen,
   renderModal,
-  renderPengaturan,
+  renderProfil,
   renderRiwayat,
 } from "./ui/views.js";
 
 const TABS = [
   { id: "BERANDA", label: "Beranda", icon: "home" },
-  { id: "RIWAYAT", label: "Riwayat", icon: "receipt" },
-  { id: "ANGGARAN", label: "Anggaran", icon: "pie" },
-  { id: "PENGATURAN", label: "Pengaturan", icon: "settings" },
+  { id: "JADWAL", label: "Jadwal", icon: "calendar" },
+  { id: "RIWAYAT", label: "Riwayat", icon: "history" },
+  { id: "PROFIL", label: "Profil", icon: "user" },
 ];
 
 const storage = new SakuKuStorage();
+const nowInit = new Date();
 
 const state = {
   isLoading: true,
@@ -46,10 +50,20 @@ const state = {
   snapshot: null,
   ui: {
     activeTab: "BERANDA",
+    riwayatSegment: "TRANSAKSI",
+    scheduleStatusFilter: "ALL",
+    openProfilSection: null,
     cycleOffset: 0,
+    calendarYear: nowInit.getFullYear(),
+    calendarMonth: nowInit.getMonth() + 1,
+    selectedDateKey: DateFormatter.localDateKey(nowInit.getTime()),
+    filterBySelectedDay: false,
     historySearch: "",
     historyTypeFilter: null,
     historyWalletFilter: null,
+    manualIsland: null,
+    dismissedIslandId: null,
+    islandExpanded: false,
     modal: null,
     snackbar: null,
     deferredInstallPrompt: null,
@@ -71,7 +85,7 @@ function applyTheme(mode) {
   const effective = resolveTheme(mode);
   document.documentElement.setAttribute("data-theme", effective);
   const metaTheme = document.getElementById("meta-theme-color");
-  if (metaTheme) metaTheme.setAttribute("content", effective === "dark" ? "#070D19" : "#EEF5F4");
+  if (metaTheme) metaTheme.setAttribute("content", effective === "dark" ? "#070C1B" : "#EAF2FF");
   const metaApple = document.getElementById("meta-apple-status");
   if (metaApple) metaApple.setAttribute("content", effective === "dark" ? "black-translucent" : "default");
 }
@@ -79,7 +93,8 @@ function applyTheme(mode) {
 function computeDerived() {
   const snap = state.snapshot;
   const prefs = snap.preferences;
-  const activeCycle = PaydayCycle.calculateCycle(Date.now(), prefs.paydayStartDay, state.ui.cycleOffset);
+  const now = Date.now();
+  const activeCycle = PaydayCycle.calculateCycle(now, prefs.paydayStartDay, state.ui.cycleOffset);
   const walletsWithBalance = FinanceCalculator.computeWalletBalances(snap.wallets, snap.transactions);
   const summary = FinanceCalculator.computeCycleSummary(walletsWithBalance, snap.transactions, activeCycle);
   const walletsById = new Map(snap.wallets.map((w) => [w.id, w]));
@@ -89,6 +104,24 @@ function computeDerived() {
   );
   const expenseBreakdown = FinanceCalculator.computeExpenseBreakdown(snap.transactions, categoriesById, activeCycle);
   const budgetProgress = FinanceCalculator.computeBudgetProgress(snap.budgets, categoriesById, snap.transactions, activeCycle);
+  const scheduleStats = ScheduleCalculator.computeStats(snap.schedules);
+  const nextSchedule = ScheduleCalculator.findNextUpcoming(snap.schedules, now);
+  const savingsGoals = ScheduleCalculator.computeSavingsProgress(snap.savingsGoals);
+
+  let autoIsland = null;
+  if (prefs.dynamicIslandEnabled && nextSchedule && nextSchedule.dynamicIslandEnabled && nextSchedule.id !== state.ui.dismissedIslandId) {
+    const startMs = ScheduleCalculator.scheduleStartMillis(nextSchedule);
+    const diffMin = (startMs - now) / 60_000;
+    if (diffMin >= -60 && diffMin <= 360) {
+      autoIsland = {
+        scheduleId: nextSchedule.id,
+        title: nextSchedule.title,
+        subtitle: `${ScheduleCalculator.formatTimeRange(nextSchedule.startMinute, nextSchedule.endMinute)}${nextSchedule.location ? ` · ${nextSchedule.location}` : ""}`,
+        targetMillis: startMs,
+        isDemo: false,
+      };
+    }
+  }
 
   return {
     preferences: prefs,
@@ -99,6 +132,11 @@ function computeDerived() {
     transactions: snap.transactions,
     cycleTransactions,
     quickPresets: snap.quickPresets,
+    schedules: snap.schedules,
+    scheduleStats,
+    nextSchedule,
+    savingsGoals,
+    activeIsland: state.ui.manualIsland || autoIsland,
     summary,
     expenseBreakdown,
     budgetProgress,
@@ -141,6 +179,27 @@ function downloadFile(filename, content, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function trySendWebNotification(title, body) {
+  if (typeof Notification === "undefined") return;
+  if (Notification.permission === "granted") {
+    try {
+      new Notification(title, { body, icon: "./icons/icon-192.png" });
+    } catch {
+      // Ignore browser restriction
+    }
+  } else if (Notification.permission === "default") {
+    Notification.requestPermission?.().then((perm) => {
+      if (perm === "granted") {
+        try {
+          new Notification(title, { body, icon: "./icons/icon-192.png" });
+        } catch {
+          // Ignore
+        }
+      }
+    }).catch(() => {});
+  }
+}
+
 function openTransactionModal({ editingTx = null, preset = null } = {}) {
   const activeWallets = state.snapshot.wallets.filter((w) => !w.isArchived);
   const defaultWalletId = editingTx?.walletId
@@ -165,6 +224,27 @@ function openTransactionModal({ editingTx = null, preset = null } = {}) {
       categoryId: editingTx?.categoryId ?? preset?.categoryId ?? matchingCat?.id ?? "",
       note: editingTx?.note ?? preset?.note ?? "",
       occurredAt: editingTx?.occurredAt ?? Date.now(),
+    },
+  };
+  renderModalOnly({ animate: true });
+}
+
+function openScheduleModal(editing = null) {
+  state.ui.modal = {
+    kind: "SCHEDULE",
+    error: null,
+    form: {
+      existingId: editing?.id ?? null,
+      title: editing?.title ?? "",
+      category: editing?.category ?? ScheduleCategory.WORK,
+      dateKey: editing?.dateKey ?? state.ui.selectedDateKey ?? DateFormatter.localDateKey(Date.now()),
+      startTime: ScheduleCalculator.formatMinuteOfDay(editing?.startMinute ?? 540),
+      endTime: ScheduleCalculator.formatMinuteOfDay(editing?.endMinute ?? 1020),
+      location: editing?.location ?? "",
+      note: editing?.note ?? "",
+      amountDigits: editing?.amount ? String(editing.amount) : "",
+      reminderMinutesBefore: editing?.reminderMinutesBefore ?? 15,
+      dynamicIslandEnabled: editing ? editing.dynamicIslandEnabled !== false : true,
     },
   };
   renderModalOnly({ animate: true });
@@ -201,11 +281,13 @@ function render({ forceAnimate = false } = {}) {
   const root = document.getElementById("app");
   if (!root) return;
 
+  document.body.classList.toggle("tab-beranda", state.ui.activeTab === "BERANDA");
+
   if (state.isLoading) {
     root.innerHTML = `
       <div class="state-loading" role="status" aria-live="polite">
         <div class="spinner" aria-hidden="true"></div>
-        <p class="muted-text">Memuat data keuangan...</p>
+        <p class="muted-text">Memuat data SakuKu...</p>
       </div>
     `;
     return;
@@ -214,7 +296,7 @@ function render({ forceAnimate = false } = {}) {
   if (state.loadError) {
     root.innerHTML = `
       <div class="app-frame" style="padding:24px;justify-content:center;">
-        <div class="state-card error">
+        <div class="card state-card">
           <div style="color:var(--expense);">${iconSvg("alert", 32)}</div>
           <div style="font-size:17px;font-weight:700;">Gagal memproses data</div>
           <div class="muted-text">${escapeHtml(state.loadError)}</div>
@@ -234,63 +316,55 @@ function render({ forceAnimate = false } = {}) {
   }
 
   const derived = computeDerived();
-  const activeTabMeta = TABS.find((t) => t.id === state.ui.activeTab) || TABS[0];
-  const topTitle = state.ui.activeTab === "BERANDA" ? "SakuKu" : activeTabMeta.label;
-
   let bodyHtml = "";
   if (state.ui.activeTab === "BERANDA") bodyHtml = renderBeranda(derived);
+  else if (state.ui.activeTab === "JADWAL") bodyHtml = renderJadwal(derived, state.ui);
   else if (state.ui.activeTab === "RIWAYAT") bodyHtml = renderRiwayat(derived, state.ui);
-  else if (state.ui.activeTab === "ANGGARAN") bodyHtml = renderAnggaran(derived);
-  else bodyHtml = renderPengaturan(derived, state.ui);
+  else bodyHtml = renderProfil(derived, state.ui);
 
-  const showFab = state.ui.activeTab !== "PENGATURAN";
-  const viewKey = `${state.ui.activeTab}:${state.ui.cycleOffset}`;
+  const viewKey = `${state.ui.activeTab}:${state.ui.riwayatSegment}:${state.ui.cycleOffset}:${state.ui.calendarYear}-${state.ui.calendarMonth}`;
   const animateEntrances = forceAnimate || lastAnimatedViewKey !== viewKey;
   lastAnimatedViewKey = viewKey;
 
+  const fabAction = state.ui.activeTab === "JADWAL" ? "open-schedule-modal" : "open-new-tx";
+  const fabAria = state.ui.activeTab === "JADWAL" ? "Tambah jadwal baru" : "Catat transaksi baru";
+
   root.innerHTML = `
     <div class="app-frame">
-      <header class="topbar">
-        <div class="topbar-brand">
-          <img src="./icons/icon-192.png" alt="" class="topbar-logo" />
-          <h1 class="topbar-title" data-word-reveal>${escapeHtml(topTitle)}</h1>
-        </div>
-        <div class="topbar-actions">
-          <span class="status-pill ${state.ui.isOnline ? "" : "offline"}">
-            ${state.ui.isOnline ? "v1.1 · Offline-First" : "Mode Offline"}
-          </span>
-        </div>
-      </header>
+      ${renderDynamicIsland(derived.activeIsland, state.ui.islandExpanded)}
 
       <main class="main-content" id="main-content">
         ${bodyHtml}
       </main>
 
-      ${showFab ? `
-        <button type="button" class="fab" data-action="open-new-tx">
-          ${iconSvg("plus", 20)} <span>Catat</span>
+      <div class="floating-dock-shell">
+        <nav class="bottom-nav-pill" aria-label="Navigasi utama">
+          ${TABS.map((t) => `
+            <button type="button" class="nav-item ${state.ui.activeTab === t.id ? "active" : ""}" data-action="switch-tab" data-tab="${t.id}" aria-current="${state.ui.activeTab === t.id ? "page" : "false"}">
+              ${iconSvg(t.icon, 20)}
+              <span>${t.label}</span>
+            </button>
+          `).join("")}
+        </nav>
+        <button type="button" class="dock-fab-circle" data-action="${fabAction}" aria-label="${fabAria}">
+          ${iconSvg("plus", 24)}
         </button>
-      ` : ""}
-
-      <nav class="bottom-nav" aria-label="Navigasi utama">
-        ${TABS.map((t) => `
-          <button type="button" class="nav-item ${state.ui.activeTab === t.id ? "active" : ""}" data-action="switch-tab" data-tab="${t.id}" aria-current="${state.ui.activeTab === t.id ? "page" : "false"}">
-            ${iconSvg(t.icon, 20)}
-            <span>${t.label}</span>
-          </button>
-        `).join("")}
-      </nav>
+      </div>
     </div>
 
     <div id="modal-root"></div>
     <div id="snackbar-root"></div>
   `;
+
   mountPageAnimations(root, { animateEntrances });
   renderModalOnly({ animate: false });
   renderSnackbarOnly();
 }
 
 function updateHistoryListInPlace() {
+  if (state.ui.riwayatSegment === "JADWAL") {
+    return render();
+  }
   const clearBtn = document.getElementById("clear-history-search-btn");
   if (clearBtn) clearBtn.hidden = !state.ui.historySearch;
   const container = document.getElementById("history-results");
@@ -298,7 +372,7 @@ function updateHistoryListInPlace() {
   container.innerHTML = renderHistoryResults(computeDerived(), state.ui);
 }
 
-// Event Delegation
+// Click Event Delegation
 document.addEventListener("click", async (event) => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
@@ -320,6 +394,30 @@ document.addEventListener("click", async (event) => {
       smoothScrollToTop();
       break;
 
+    case "open-stats":
+      state.ui.activeTab = "RIWAYAT";
+      state.ui.riwayatSegment = "ANGGARAN";
+      render({ forceAnimate: true });
+      smoothScrollToTop();
+      break;
+
+    case "set-riwayat-seg":
+      state.ui.riwayatSegment = target.getAttribute("data-seg") || "TRANSAKSI";
+      render({ forceAnimate: true });
+      break;
+
+    case "filter-sched-status":
+      state.ui.scheduleStatusFilter = target.getAttribute("data-status") || "ALL";
+      render();
+      break;
+
+    case "toggle-profil-section": {
+      const sec = target.getAttribute("data-section");
+      state.ui.openProfilSection = state.ui.openProfilSection === sec ? null : sec;
+      render();
+      break;
+    }
+
     case "shift-cycle":
       state.ui.cycleOffset += Number(target.getAttribute("data-delta") || 0);
       render();
@@ -337,20 +435,244 @@ document.addEventListener("click", async (event) => {
       await reloadSnapshot();
       break;
 
+    case "toggle-holidays":
+      await storage.updatePreferences({
+        showIndonesianHolidays: !(state.snapshot.preferences.showIndonesianHolidays !== false),
+      });
+      await reloadSnapshot();
+      break;
+
+    case "toggle-dynamic-island": {
+      const nextVal = !state.snapshot.preferences.dynamicIslandEnabled;
+      if (!nextVal) state.ui.manualIsland = null;
+      await storage.updatePreferences({ dynamicIslandEnabled: nextVal });
+      await reloadSnapshot();
+      break;
+    }
+
+    case "trigger-island-test": {
+      const targetMs = Date.now() + 15 * 60_000;
+      state.ui.manualIsland = {
+        scheduleId: "demo_island",
+        title: "Pengingat Jadwal SakuKu",
+        subtitle: "Live Pill Dynamic Island aktif",
+        targetMillis: targetMs,
+        isDemo: true,
+      };
+      state.ui.islandExpanded = false;
+      trySendWebNotification("Pengingat Jadwal SakuKu", "Dynamic Island aktif · 15 menit menuju jadwal");
+      render();
+      showSnackbar({ text: "Dynamic Island aktif di bagian atas layar" });
+      break;
+    }
+
+    case "pin-schedule-island": {
+      const id = target.getAttribute("data-id");
+      const sched = state.snapshot.schedules.find((s) => s.id === id);
+      if (sched) {
+        state.ui.dismissedIslandId = null;
+        state.ui.manualIsland = {
+          scheduleId: sched.id,
+          title: sched.title,
+          subtitle: `${ScheduleCalculator.formatTimeRange(sched.startMinute, sched.endMinute)}${sched.location ? ` · ${sched.location}` : ""}`,
+          targetMillis: ScheduleCalculator.scheduleStartMillis(sched),
+          isDemo: false,
+        };
+        trySendWebNotification(sched.title, state.ui.manualIsland.subtitle);
+        render();
+        showSnackbar({ text: "Jadwal disematkan ke Dynamic Island" });
+      }
+      break;
+    }
+
+    case "toggle-island-expand":
+      state.ui.islandExpanded = !state.ui.islandExpanded;
+      render();
+      break;
+
+    case "island-snooze":
+      if (state.ui.manualIsland) {
+        state.ui.manualIsland = {
+          ...state.ui.manualIsland,
+          targetMillis: Date.now() + 10 * 60_000,
+        };
+      }
+      state.ui.islandExpanded = false;
+      render();
+      showSnackbar({ text: "Pengingat ditunda 10 menit" });
+      break;
+
+    case "island-dismiss": {
+      const active = computeDerived().activeIsland;
+      state.ui.manualIsland = null;
+      state.ui.islandExpanded = false;
+      if (active && !active.isDemo) state.ui.dismissedIslandId = active.scheduleId;
+      render();
+      break;
+    }
+
+    case "island-complete": {
+      const active = computeDerived().activeIsland;
+      if (active && !active.isDemo) {
+        const sched = state.snapshot.schedules.find((s) => s.id === active.scheduleId);
+        if (sched) await storage.completeSchedule(sched);
+      }
+      state.ui.manualIsland = null;
+      state.ui.islandExpanded = false;
+      await reloadSnapshot();
+      showSnackbar({ text: "Jadwal ditandai selesai" });
+      break;
+    }
+
+    // Calendar Actions
+    case "cal-shift-month": {
+      const delta = Number(target.getAttribute("data-delta") || 0);
+      const d = new Date(state.ui.calendarYear, state.ui.calendarMonth - 1 + delta, 1);
+      state.ui.calendarYear = d.getFullYear();
+      state.ui.calendarMonth = d.getMonth() + 1;
+      state.ui.filterBySelectedDay = false;
+      render();
+      break;
+    }
+
+    case "cal-select-day": {
+      const dateKey = target.getAttribute("data-date");
+      if (dateKey) {
+        const [yy, mm] = dateKey.split("-").map(Number);
+        state.ui.calendarYear = yy;
+        state.ui.calendarMonth = mm;
+        state.ui.selectedDateKey = dateKey;
+        state.ui.filterBySelectedDay = true;
+        render();
+      }
+      break;
+    }
+
+    case "cal-toggle-scope":
+      state.ui.filterBySelectedDay = !state.ui.filterBySelectedDay;
+      render();
+      break;
+
+    case "cal-reset-today": {
+      const n = new Date();
+      state.ui.calendarYear = n.getFullYear();
+      state.ui.calendarMonth = n.getMonth() + 1;
+      state.ui.selectedDateKey = DateFormatter.localDateKey(n.getTime());
+      state.ui.filterBySelectedDay = false;
+      render();
+      break;
+    }
+
+    case "open-schedule-modal":
+      openScheduleModal(null);
+      break;
+
+    case "edit-schedule": {
+      const sched = state.snapshot.schedules.find((s) => s.id === target.getAttribute("data-id"));
+      if (sched) openScheduleModal(sched);
+      break;
+    }
+
+    case "sched-set-cat":
+      if (state.ui.modal?.kind === "SCHEDULE") {
+        state.ui.modal.form.category = target.getAttribute("data-cat");
+        renderModalOnly({ animate: false });
+      }
+      break;
+
+    case "sched-set-rem":
+      if (state.ui.modal?.kind === "SCHEDULE") {
+        state.ui.modal.form.reminderMinutesBefore = Number(target.getAttribute("data-min"));
+        renderModalOnly({ animate: false });
+      }
+      break;
+
+    case "sched-toggle-island":
+      if (state.ui.modal?.kind === "SCHEDULE") {
+        state.ui.modal.form.dynamicIslandEnabled = !state.ui.modal.form.dynamicIslandEnabled;
+        renderModalOnly({ animate: false });
+      }
+      break;
+
+    case "delete-schedule": {
+      const id = target.getAttribute("data-id");
+      state.ui.modal = null;
+      if (state.ui.manualIsland?.scheduleId === id) state.ui.manualIsland = null;
+      await storage.deleteSchedule(id);
+      await reloadSnapshot();
+      showSnackbar({ text: "Jadwal dihapus" });
+      break;
+    }
+
+    case "complete-schedule": {
+      const id = target.getAttribute("data-id");
+      const withTx = target.getAttribute("data-with-tx") === "1";
+      const sched = state.snapshot.schedules.find((s) => s.id === id);
+      if (sched) {
+        await storage.completeSchedule(sched, { logLinkedTransaction: withTx });
+        if (state.ui.manualIsland?.scheduleId === id) state.ui.manualIsland = null;
+        await reloadSnapshot();
+        showSnackbar({ text: withTx ? "Jadwal selesai & transaksi tercatat" : "Jadwal ditandai selesai" });
+      }
+      break;
+    }
+
+    case "reopen-schedule": {
+      const sched = state.snapshot.schedules.find((s) => s.id === target.getAttribute("data-id"));
+      if (sched) {
+        await storage.reopenSchedule(sched);
+        await reloadSnapshot();
+        showSnackbar({ text: "Jadwal dibuka kembali" });
+      }
+      break;
+    }
+
+    // Savings Goals
+    case "open-goal-modal":
+      state.ui.modal = {
+        kind: "GOAL",
+        error: null,
+        form: { title: "", targetDigits: "", currentDigits: "0" },
+      };
+      renderModalOnly({ animate: true });
+      break;
+
+    case "open-topup-goal": {
+      const goal = state.snapshot.savingsGoals.find((g) => g.id === target.getAttribute("data-id"));
+      if (goal) {
+        state.ui.modal = { kind: "TOPUP_GOAL", goalId: goal.id, title: goal.title, amountDigits: "", error: null };
+        renderModalOnly({ animate: true });
+      }
+      break;
+    }
+
+    case "delete-goal":
+      await storage.deleteSavingsGoal(target.getAttribute("data-id"));
+      await reloadSnapshot();
+      showSnackbar({ text: "Target tabungan dihapus" });
+      break;
+
+    case "open-profile-modal":
+      state.ui.modal = {
+        kind: "PROFILE",
+        displayName: state.snapshot.preferences.displayName,
+        profileRole: state.snapshot.preferences.profileRole,
+      };
+      renderModalOnly({ animate: true });
+      break;
+
     case "open-new-tx":
       openTransactionModal();
       break;
 
     case "open-preset": {
-      const id = target.getAttribute("data-id");
-      const preset = state.snapshot.quickPresets.find((p) => p.id === id);
+      const preset = state.snapshot.quickPresets.find((p) => p.id === target.getAttribute("data-id"));
       openTransactionModal({ preset });
       break;
     }
 
     case "edit-tx": {
-      const id = target.getAttribute("data-id");
-      const tx = state.snapshot.transactions.find((t) => t.id === id);
+      const tx = state.snapshot.transactions.find((t) => t.id === target.getAttribute("data-id"));
       if (tx) openTransactionModal({ editingTx: tx });
       break;
     }
@@ -369,35 +691,13 @@ document.addEventListener("click", async (event) => {
       modal.errorField = null;
       modal.errorMessage = null;
       if (nextType !== TransactionType.TRANSFER) {
-        const stillMatches = state.snapshot.categories.some(
-          (c) => c.id === modal.form.categoryId && c.type === nextType
-        );
+        const stillMatches = state.snapshot.categories.some((c) => c.id === modal.form.categoryId && c.type === nextType);
         if (!stillMatches) {
           modal.form.categoryId = state.snapshot.categories.find((c) => c.type === nextType)?.id ?? "";
         }
       } else if (!modal.form.targetWalletId || modal.form.targetWalletId === modal.form.walletId) {
-        modal.form.targetWalletId = state.snapshot.wallets.find(
-          (w) => !w.isArchived && w.id !== modal.form.walletId
-        )?.id ?? "";
+        modal.form.targetWalletId = state.snapshot.wallets.find((w) => !w.isArchived && w.id !== modal.form.walletId)?.id ?? "";
       }
-      renderModalOnly({ animate: false });
-      break;
-    }
-
-    case "tx-apply-preset": {
-      const modal = state.ui.modal;
-      if (modal?.kind !== "TX") break;
-      const preset = state.snapshot.quickPresets.find((p) => p.id === target.getAttribute("data-id"));
-      if (!preset) break;
-      modal.form.type = preset.type;
-      modal.form.amountDigits = String(preset.amount);
-      modal.form.categoryId = preset.categoryId;
-      if (state.snapshot.wallets.some((w) => !w.isArchived && w.id === preset.walletId)) {
-        modal.form.walletId = preset.walletId;
-      }
-      modal.form.note = preset.note;
-      modal.errorField = null;
-      modal.errorMessage = null;
       renderModalOnly({ animate: false });
       break;
     }
@@ -405,7 +705,6 @@ document.addEventListener("click", async (event) => {
     case "tx-set-wallet":
       if (state.ui.modal?.kind === "TX") {
         state.ui.modal.form.walletId = target.getAttribute("data-id");
-        state.ui.modal.errorField = null;
         renderModalOnly({ animate: false });
       }
       break;
@@ -413,7 +712,6 @@ document.addEventListener("click", async (event) => {
     case "tx-set-target-wallet":
       if (state.ui.modal?.kind === "TX") {
         state.ui.modal.form.targetWalletId = target.getAttribute("data-id");
-        state.ui.modal.errorField = null;
         renderModalOnly({ animate: false });
       }
       break;
@@ -421,7 +719,6 @@ document.addEventListener("click", async (event) => {
     case "tx-set-category":
       if (state.ui.modal?.kind === "TX") {
         state.ui.modal.form.categoryId = target.getAttribute("data-id");
-        state.ui.modal.errorField = null;
         renderModalOnly({ animate: false });
       }
       break;
@@ -480,11 +777,7 @@ document.addEventListener("click", async (event) => {
 
     case "open-budget-modal": {
       const firstCat = state.snapshot.categories.find((c) => c.type === TransactionType.EXPENSE);
-      state.ui.modal = {
-        kind: "BUDGET",
-        error: null,
-        form: { categoryId: firstCat?.id ?? "", limitDigits: "" },
-      };
+      state.ui.modal = { kind: "BUDGET", error: null, form: { categoryId: firstCat?.id ?? "", limitDigits: "" } };
       renderModalOnly({ animate: true });
       break;
     }
@@ -504,7 +797,6 @@ document.addEventListener("click", async (event) => {
     case "budget-set-category":
       if (state.ui.modal?.kind === "BUDGET") {
         state.ui.modal.form.categoryId = target.getAttribute("data-id");
-        state.ui.modal.error = null;
         renderModalOnly({ animate: false });
       }
       break;
@@ -527,8 +819,7 @@ document.addEventListener("click", async (event) => {
 
     case "payday-step":
       if (state.ui.modal?.kind === "PAYDAY") {
-        const delta = Number(target.getAttribute("data-delta") || 0);
-        state.ui.modal.day = PaydayCycle.clampPaydayStartDay(state.ui.modal.day + delta);
+        state.ui.modal.day = PaydayCycle.clampPaydayStartDay(state.ui.modal.day + Number(target.getAttribute("data-delta") || 0));
         renderModalOnly({ animate: false });
       }
       break;
@@ -577,12 +868,7 @@ document.addEventListener("click", async (event) => {
         state.ui.modal = {
           kind: "WALLET",
           error: null,
-          form: {
-            existingId: w.id,
-            name: w.name,
-            type: w.type,
-            initialBalanceDigits: String(w.initialBalance),
-          },
+          form: { existingId: w.id, name: w.name, type: w.type, initialBalanceDigits: String(w.initialBalance) },
         };
         renderModalOnly({ animate: true });
       }
@@ -655,12 +941,7 @@ document.addEventListener("click", async (event) => {
       state.ui.modal = {
         kind: "PRESET",
         error: null,
-        form: {
-          title: "",
-          amountDigits: "",
-          categoryId: firstCat?.id ?? "",
-          walletId: firstWallet?.id ?? "",
-        },
+        form: { title: "", amountDigits: "", categoryId: firstCat?.id ?? "", walletId: firstWallet?.id ?? "" },
       };
       renderModalOnly({ animate: true });
       break;
@@ -688,17 +969,15 @@ document.addEventListener("click", async (event) => {
 
     case "export-csv": {
       const csv = await storage.buildExportCsv();
-      const stamp = DateFormatter.localDateKey(Date.now());
-      downloadFile(`sakuku-transaksi-${stamp}.csv`, csv, "text/csv;charset=utf-8");
+      downloadFile(`sakuku-transaksi-${DateFormatter.localDateKey(Date.now())}.csv`, csv, "text/csv;charset=utf-8");
       showSnackbar({ text: "File CSV berhasil diunduh" });
       break;
     }
 
     case "export-json": {
       const json = await storage.buildExportJson();
-      const stamp = DateFormatter.localDateKey(Date.now());
-      downloadFile(`sakuku-backup-${stamp}.json`, json, "application/json;charset=utf-8");
-      showSnackbar({ text: "Backup JSON berhasil diunduh" });
+      downloadFile(`sakuku-backup-${DateFormatter.localDateKey(Date.now())}.json`, json, "application/json;charset=utf-8");
+      showSnackbar({ text: "Backup JSON v2 berhasil diunduh" });
       break;
     }
 
@@ -715,19 +994,10 @@ document.addEventListener("click", async (event) => {
         showSnackbar({ text: "Data backup berhasil dipulihkan" });
       }
       break;
-
-    case "install-pwa":
-      if (state.ui.deferredInstallPrompt) {
-        const promptEvt = state.ui.deferredInstallPrompt;
-        state.ui.deferredInstallPrompt = null;
-        await promptEvt.prompt();
-        render();
-      }
-      break;
   }
 });
 
-// Input listeners preserving controlled form state across re-renders
+// Controlled inputs
 document.addEventListener("input", (event) => {
   const el = event.target;
   if (el.id === "history-search-input") {
@@ -753,16 +1023,40 @@ document.addEventListener("input", (event) => {
     } else if (el.id === "tx-date-input") {
       modal.form.occurredAt = DateFormatter.fromDateInputPreservingTime(el.value, modal.form.occurredAt);
     }
+  } else if (modal.kind === "SCHEDULE") {
+    if (el.id === "sched-title-input") modal.form.title = el.value;
+    if (el.id === "sched-date-input") modal.form.dateKey = el.value;
+    if (el.id === "sched-start-input") modal.form.startTime = el.value;
+    if (el.id === "sched-end-input") modal.form.endTime = el.value;
+    if (el.id === "sched-loc-input") modal.form.location = el.value;
+    if (el.id === "sched-note-input") modal.form.note = el.value;
+    if (el.id === "sched-amt-input") {
+      modal.form.amountDigits = MoneyFormatter.sanitizeDigits(el.value);
+      el.value = modal.form.amountDigits;
+    }
+  } else if (modal.kind === "GOAL") {
+    if (el.id === "goal-title-input") modal.form.title = el.value;
+    if (el.id === "goal-target-input") {
+      modal.form.targetDigits = MoneyFormatter.sanitizeDigits(el.value);
+      el.value = modal.form.targetDigits;
+    }
+    if (el.id === "goal-current-input") {
+      modal.form.currentDigits = el.value.replace(/\D+/g, "").slice(0, 12);
+      el.value = modal.form.currentDigits;
+    }
+  } else if (modal.kind === "TOPUP_GOAL" && el.id === "topup-amt-input") {
+    modal.amountDigits = MoneyFormatter.sanitizeDigits(el.value);
+    el.value = modal.amountDigits;
+  } else if (modal.kind === "PROFILE") {
+    if (el.id === "profile-name-input") modal.displayName = el.value;
+    if (el.id === "profile-role-input") modal.profileRole = el.value;
   } else if (modal.kind === "BUDGET" && el.id === "budget-limit-input") {
-    const clean = MoneyFormatter.sanitizeDigits(el.value);
-    modal.form.limitDigits = clean;
-    el.value = clean;
-    modal.error = null;
+    modal.form.limitDigits = MoneyFormatter.sanitizeDigits(el.value);
+    el.value = modal.form.limitDigits;
   } else if (modal.kind === "WALLET") {
     if (el.id === "wallet-name-input") modal.form.name = el.value;
     if (el.id === "wallet-balance-input") {
-      const clean = MoneyFormatter.sanitizeDigits(el.value);
-      modal.form.initialBalanceDigits = clean || "0";
+      modal.form.initialBalanceDigits = el.value.replace(/\D+/g, "").slice(0, 12) || "0";
       el.value = modal.form.initialBalanceDigits;
     }
   } else if (modal.kind === "CATEGORY" && el.id === "cat-name-input") {
@@ -770,9 +1064,8 @@ document.addEventListener("input", (event) => {
   } else if (modal.kind === "PRESET") {
     if (el.id === "preset-title-input") modal.form.title = el.value;
     if (el.id === "preset-amount-input") {
-      const clean = MoneyFormatter.sanitizeDigits(el.value);
-      modal.form.amountDigits = clean;
-      el.value = clean;
+      modal.form.amountDigits = MoneyFormatter.sanitizeDigits(el.value);
+      el.value = modal.form.amountDigits;
     }
   } else if (modal.kind === "PIN") {
     if (el.id === "pin-new-input") modal.pin = el.value.replace(/\D+/g, "").slice(0, 6);
@@ -781,14 +1074,13 @@ document.addEventListener("input", (event) => {
   }
 });
 
-// File import handler for JSON Backup Restore
+// File import handler
 document.addEventListener("change", async (event) => {
   const el = event.target;
   if (el.id !== "import-json-file") return;
   const file = el.files?.[0];
   el.value = "";
   if (!file) return;
-
   try {
     const raw = await file.text();
     const res = BackupService.parseAndValidateBackupJson(raw);
@@ -798,24 +1090,23 @@ document.addEventListener("change", async (event) => {
     }
     state.ui.modal = { kind: "RESTORE_PREVIEW", data: res.data };
     renderModalOnly({ animate: true });
-  } catch (err) {
-    showSnackbar({ text: err?.message || "Gagal membaca file backup", isError: true });
+  } catch {
+    showSnackbar({ text: "Gagal membaca file backup", isError: true });
   }
 });
 
-// Form submissions
+// Form submit handlers
 document.addEventListener("submit", async (event) => {
-  const form = event.target;
   event.preventDefault();
+  const form = event.target;
 
-  if (form.id === "unlock-form") {
+  if (form.id === "unlock-pin-form") {
     const input = document.getElementById("unlock-pin-input");
-    const entered = String(input?.value || "").trim();
-    const candidateHash = await hashPin(entered);
-    if (candidateHash === state.snapshot.preferences.pinHash) {
+    const entered = await hashPin(String(input?.value || ""));
+    if (entered === state.snapshot.preferences.pinHash) {
       state.isUnlocked = true;
       state.unlockError = null;
-      render();
+      render({ forceAnimate: true });
     } else {
       state.unlockError = "PIN salah. Coba lagi.";
       render();
@@ -823,13 +1114,16 @@ document.addEventListener("submit", async (event) => {
     return;
   }
 
-  if (form.id === "tx-form" && state.ui.modal?.kind === "TX") {
-    const f = state.ui.modal.form;
-    const parsedAmount = MoneyFormatter.parsePositiveRupiahInput(f.amountDigits);
+  const modal = state.ui.modal;
+  if (!modal) return;
+
+  if (form.id === "tx-form" && modal.kind === "TX") {
+    const f = modal.form;
+    const amount = MoneyFormatter.parsePositiveRupiahInput(f.amountDigits);
     const res = await storage.saveTransaction({
       existingId: f.existingId,
       type: f.type,
-      amount: parsedAmount,
+      amount,
       walletId: f.walletId,
       targetWalletId: f.targetWalletId,
       categoryId: f.categoryId,
@@ -837,8 +1131,8 @@ document.addEventListener("submit", async (event) => {
       occurredAt: f.occurredAt,
     });
     if (!res.ok) {
-      state.ui.modal.errorField = res.field;
-      state.ui.modal.errorMessage = res.message;
+      modal.errorField = res.field || "general";
+      modal.errorMessage = res.message;
       renderModalOnly({ animate: false });
       return;
     }
@@ -848,149 +1142,204 @@ document.addEventListener("submit", async (event) => {
     return;
   }
 
-  if (form.id === "budget-form" && state.ui.modal?.kind === "BUDGET") {
-    const f = state.ui.modal.form;
-    const limit = MoneyFormatter.parsePositiveRupiahInput(f.limitDigits);
-    if (!f.categoryId) {
-      state.ui.modal.error = "Pilih kategori terlebih dahulu";
+  if (form.id === "schedule-form" && modal.kind === "SCHEDULE") {
+    const f = modal.form;
+    const startMin = ScheduleCalculator.timeInputToMinute(f.startTime, 540);
+    const endMin = ScheduleCalculator.timeInputToMinute(f.endTime, 1020);
+    const amount = MoneyFormatter.parsePositiveRupiahInput(f.amountDigits);
+    const res = await storage.saveSchedule({
+      existingId: f.existingId,
+      title: f.title,
+      category: f.category,
+      dateKey: f.dateKey,
+      startMinute: startMin,
+      endMinute: endMin,
+      location: f.location,
+      note: f.note,
+      amount,
+      reminderMinutesBefore: f.reminderMinutesBefore,
+      dynamicIslandEnabled: f.dynamicIslandEnabled,
+    });
+    if (!res.ok) {
+      modal.error = res.message;
       renderModalOnly({ animate: false });
       return;
     }
-    if (!limit) {
-      state.ui.modal.error = "Nominal batas harus lebih dari Rp 0";
-      renderModalOnly({ animate: false });
-      return;
-    }
-    const cycle = PaydayCycle.calculateCycle(
-      Date.now(),
-      state.snapshot.preferences.paydayStartDay,
-      state.ui.cycleOffset
-    );
-    await storage.saveBudget({ categoryId: f.categoryId, monthKey: cycle.monthKey, limitAmount: limit });
     state.ui.modal = null;
     await reloadSnapshot();
-    showSnackbar({ text: "Anggaran kategori disimpan" });
+    showSnackbar({ text: f.existingId ? "Jadwal diperbarui" : "Jadwal & pengingat tersimpan" });
     return;
   }
 
-  if (form.id === "wallet-form" && state.ui.modal?.kind === "WALLET") {
-    const f = state.ui.modal.form;
-    const initBal = MoneyFormatter.parseNonNegativeRupiahInput(f.initialBalanceDigits) ?? 0;
+  if (form.id === "goal-form" && modal.kind === "GOAL") {
+    const f = modal.form;
+    const target = MoneyFormatter.parsePositiveRupiahInput(f.targetDigits);
+    const current = MoneyFormatter.parseNonNegativeRupiahInput(f.currentDigits) ?? 0;
+    const res = await storage.saveSavingsGoal({
+      existingId: null,
+      title: f.title,
+      targetAmount: target,
+      currentAmount: current,
+    });
+    if (!res.ok) {
+      modal.error = res.message;
+      renderModalOnly({ animate: false });
+      return;
+    }
+    state.ui.modal = null;
+    await reloadSnapshot();
+    showSnackbar({ text: "Target tabungan tersimpan" });
+    return;
+  }
+
+  if (form.id === "topup-goal-form" && modal.kind === "TOPUP_GOAL") {
+    const delta = MoneyFormatter.parsePositiveRupiahInput(modal.amountDigits);
+    const res = await storage.topUpSavingsGoal(modal.goalId, delta);
+    if (!res.ok) {
+      modal.error = res.message;
+      renderModalOnly({ animate: false });
+      return;
+    }
+    state.ui.modal = null;
+    await reloadSnapshot();
+    showSnackbar({ text: "Saldo target tabungan ditambah" });
+    return;
+  }
+
+  if (form.id === "profile-form" && modal.kind === "PROFILE") {
+    const name = String(modal.displayName || "").trim().slice(0, 40) || "Pengguna SakuKu";
+    const role = String(modal.profileRole || "").trim().slice(0, 48) || "Keuangan & Jadwal Pribadi";
+    state.ui.modal = null;
+    await storage.updatePreferences({ displayName: name, profileRole: role });
+    await reloadSnapshot();
+    showSnackbar({ text: "Profil lokal diperbarui" });
+    return;
+  }
+
+  if (form.id === "budget-form" && modal.kind === "BUDGET") {
+    const limit = MoneyFormatter.parsePositiveRupiahInput(modal.form.limitDigits);
+    const derived = computeDerived();
+    const res = await storage.saveBudget({
+      categoryId: modal.form.categoryId,
+      monthKey: derived.activeCycle.monthKey,
+      limitAmount: limit,
+    });
+    if (!res.ok) {
+      modal.error = res.message;
+      renderModalOnly({ animate: false });
+      return;
+    }
+    state.ui.modal = null;
+    await reloadSnapshot();
+    showSnackbar({ text: "Anggaran kategori tersimpan" });
+    return;
+  }
+
+  if (form.id === "wallet-form" && modal.kind === "WALLET") {
+    const f = modal.form;
     const iconKey = f.type === WalletType.CASH ? "wallet" : f.type === WalletType.BANK ? "bank" : "ewallet";
     const colorToken = f.type === WalletType.CASH ? "emerald" : f.type === WalletType.BANK ? "navy" : "amber";
     const res = await storage.saveWallet({
       existingId: f.existingId,
       name: f.name,
       type: f.type,
-      initialBalance: initBal,
+      initialBalance: Number(f.initialBalanceDigits) || 0,
       iconKey,
       colorToken,
     });
     if (!res.ok) {
-      state.ui.modal.error = res.message;
+      modal.error = res.message;
       renderModalOnly({ animate: false });
       return;
     }
     state.ui.modal = null;
     await reloadSnapshot();
-    showSnackbar({ text: f.existingId ? "Dompet diperbarui" : "Dompet ditambahkan" });
+    showSnackbar({ text: "Dompet tersimpan" });
     return;
   }
 
-  if (form.id === "category-form" && state.ui.modal?.kind === "CATEGORY") {
-    const f = state.ui.modal.form;
-    const res = await storage.saveCustomCategory(f);
+  if (form.id === "category-form" && modal.kind === "CATEGORY") {
+    const res = await storage.saveCustomCategory(modal.form);
     if (!res.ok) {
-      state.ui.modal.error = res.message;
+      modal.error = res.message;
       renderModalOnly({ animate: false });
       return;
     }
     state.ui.modal = null;
     await reloadSnapshot();
-    showSnackbar({ text: "Kategori kustom ditambahkan" });
+    showSnackbar({ text: "Kategori ditambahkan" });
     return;
   }
 
-  if (form.id === "preset-form" && state.ui.modal?.kind === "PRESET") {
-    const f = state.ui.modal.form;
-    const amount = MoneyFormatter.parsePositiveRupiahInput(f.amountDigits);
+  if (form.id === "preset-form" && modal.kind === "PRESET") {
+    const f = modal.form;
+    const amt = MoneyFormatter.parsePositiveRupiahInput(f.amountDigits);
     const res = await storage.saveQuickPreset({
       title: f.title,
       type: TransactionType.EXPENSE,
-      amount,
+      amount: amt,
       categoryId: f.categoryId,
       walletId: f.walletId,
       note: f.title,
     });
     if (!res.ok) {
-      state.ui.modal.error = res.message;
+      modal.error = res.message;
       renderModalOnly({ animate: false });
       return;
     }
     state.ui.modal = null;
     await reloadSnapshot();
-    showSnackbar({ text: "Template cepat ditambahkan" });
+    showSnackbar({ text: "Template cepat tersimpan" });
     return;
   }
 
-  if (form.id === "pin-form" && state.ui.modal?.kind === "PIN") {
-    const m = state.ui.modal;
-    if (!/^\d{4,6}$/.test(m.pin)) {
-      m.error = "PIN harus 4 sampai 6 digit angka";
+  if (form.id === "pin-form" && modal.kind === "PIN") {
+    if (modal.pin.length < 4) {
+      modal.error = "PIN minimal 4 digit angka";
       renderModalOnly({ animate: false });
       return;
     }
-    if (m.pin !== m.confirmPin) {
-      m.error = "Konfirmasi PIN tidak cocok";
+    if (modal.pin !== modal.confirmPin) {
+      modal.error = "Konfirmasi PIN tidak cocok";
       renderModalOnly({ animate: false });
       return;
     }
-    const pinHash = await hashPin(m.pin);
+    const hashed = await hashPin(modal.pin);
     state.ui.modal = null;
-    await storage.updatePreferences({ pinHash });
+    await storage.updatePreferences({ pinHash: hashed });
     await reloadSnapshot();
-    showSnackbar({ text: "Kunci PIN berhasil diaktifkan" });
+    showSnackbar({ text: "Kunci PIN lokal diaktifkan" });
   }
 });
 
-// Close modal with Escape key
+// Keyboard accessibility: Escape closes modal, Enter/Space activates card buttons
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.ui.modal) {
     state.ui.modal = null;
     renderModalOnly({ animate: false });
+    return;
+  }
+  if ((event.key === "Enter" || event.key === " ") && event.target.getAttribute?.("role") === "button") {
+    event.preventDefault();
+    event.target.click();
   }
 });
 
-// Live system theme, network status, and PWA install prompt listeners
-window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", () => {
-  if (state.snapshot) applyTheme(state.snapshot.preferences.themeMode);
-});
-window.addEventListener("online", () => {
-  state.ui.isOnline = true;
-  render();
-});
-window.addEventListener("offline", () => {
-  state.ui.isOnline = false;
-  render();
-});
-window.addEventListener("beforeinstallprompt", (event) => {
-  event.preventDefault();
-  state.ui.deferredInstallPrompt = event;
-  render();
+window.addEventListener("online", () => { state.ui.isOnline = true; render(); });
+window.addEventListener("offline", () => { state.ui.isOnline = false; render(); });
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); state.ui.deferredInstallPrompt = e; });
+window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener("change", () => {
+  if (state.snapshot?.preferences?.themeMode === ThemeMode.SYSTEM) {
+    applyTheme(ThemeMode.SYSTEM);
+  }
 });
 
-// Register offline-first Service Worker
+// Boot
+initSmoothScroll();
+window.__SAKUKU_MOTION__ = getAnimationStackInfo;
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   });
 }
-
-// Expose runtime diagnostics for automated verification
-window.__SAKUKU_RUNTIME__ = {
-  version: "1.1.0",
-  getAnimationStackInfo,
-};
-
-initSmoothScroll();
 reloadSnapshot({ checkLock: true });

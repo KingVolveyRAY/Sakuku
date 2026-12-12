@@ -4,8 +4,12 @@ import {
   BackupService,
   BudgetAlertLevel,
   FinanceCalculator,
+  IndonesianHolidays,
   MoneyFormatter,
   PaydayCycle,
+  ScheduleCalculator,
+  ScheduleCategory,
+  ScheduleStatus,
   TransactionType,
   WalletType,
 } from "../src/domain/finance.js";
@@ -143,4 +147,55 @@ test("backup service round-trips JSON v1 and protects CSV against formula inject
 
   const corrupted = rawJson.replace("15000", "0");
   assert.equal(BackupService.parseAndValidateBackupJson(corrupted).ok, false);
+});
+
+test("IndonesianHolidays returns December 2026 national holidays, joint leave, and observance", () => {
+  const dec = IndonesianHolidays.forMonth(2026, 12);
+  assert.equal(dec.length, 3);
+  assert.equal(dec.some((h) => h.date === "2026-12-24" && h.kind === "JOINT_LEAVE"), true);
+  assert.equal(dec.some((h) => h.date === "2026-12-25" && h.kind === "NATIONAL"), true);
+  assert.equal(dec.some((h) => h.date === "2026-12-31" && h.kind === "OBSERVANCE"), true);
+});
+
+test("ScheduleCalculator computes completion ratio, savings goals, and month calendar cells", () => {
+  const schedules = [
+    { id: "s1", title: "Shift Pagi", category: ScheduleCategory.WORK, dateKey: "2026-12-12", startMinute: 480, endMinute: 960, status: ScheduleStatus.ON_TIME },
+    { id: "s2", title: "Bayar WiFi", category: ScheduleCategory.BILL, dateKey: "2026-12-15", startMinute: 600, endMinute: 630, amount: 320_000, status: ScheduleStatus.UPCOMING },
+    { id: "s3", title: "Evaluasi", category: ScheduleCategory.MEETING, dateKey: "2026-12-16", startMinute: 900, endMinute: 960, status: ScheduleStatus.LATE },
+  ];
+  const stats = ScheduleCalculator.computeStats(schedules, 2026, 12);
+  assert.equal(stats.totalCount, 3);
+  assert.equal(stats.completedCount, 2);
+  assert.equal(stats.completionPercent, 67);
+  assert.equal(stats.onTimePercent, 50);
+  assert.equal(stats.unpaidBillsAmount, 320_000);
+
+  const goals = ScheduleCalculator.computeSavingsProgress([
+    { id: "g1", title: "Dana Darurat", targetAmount: 10_000_000, currentAmount: 3_500_000 },
+  ]);
+  assert.equal(goals[0].percentage, 35);
+  assert.equal(goals[0].remainingAmount, 6_500_000);
+
+  const cells = ScheduleCalculator.buildMonthGridCells(2026, 12);
+  assert.equal(cells.length >= 35 && cells.length % 7 === 0, true);
+  assert.equal(cells[0].dateKey, "2026-11-30");
+});
+
+test("BackupService supports v2 schedules & savingsGoals AND restores legacy v1 JSON cleanly", () => {
+  const now = 1_796_650_000_000;
+  const wallets = [{ id: "w1", name: "Tunai", type: WalletType.CASH, initialBalance: 50_000, colorToken: "emerald", iconKey: "wallet", isArchived: false, createdAt: now, updatedAt: now }];
+  const categories = [{ id: "c1", name: "Makan", type: TransactionType.EXPENSE, iconKey: "food", colorToken: "amber", sortOrder: 1, isDefault: true }];
+  const schedules = [{ id: "s1", title: "Shift Pagi", category: ScheduleCategory.WORK, dateKey: "2026-12-12", startMinute: 540, endMinute: 1020, status: ScheduleStatus.UPCOMING, createdAt: now, updatedAt: now }];
+  const savingsGoals = [{ id: "g1", title: "Laptop", targetAmount: 12_000_000, currentAmount: 4_000_000, createdAt: now, updatedAt: now }];
+
+  const rawV2 = BackupService.encodeBackupJson({ wallets, categories, transactions: [], budgets: [], quickPresets: [], schedules, savingsGoals, exportedAt: now });
+  const parsedV2 = BackupService.parseAndValidateBackupJson(rawV2);
+  assert.equal(parsedV2.ok, true);
+  assert.equal(parsedV2.data.schedules.length, 1);
+  assert.equal(parsedV2.data.savingsGoals.length, 1);
+
+  const rawV1 = rawV2.replace('"schemaVersion": 2', '"schemaVersion": 1').replace('"schedules":', '"_old_schedules":');
+  const parsedV1 = BackupService.parseAndValidateBackupJson(rawV1);
+  assert.equal(parsedV1.ok, true);
+  assert.equal(parsedV1.data.schedules.length, 0);
 });

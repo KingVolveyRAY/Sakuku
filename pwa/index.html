@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="light">
+<html lang="id" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SakuKu v1.1.0 · Pencatatan Uang Pribadi</title>
-  <meta name="description" content="Catat pemasukan, pengeluaran, pindah saldo, siklus gajian custom, dan anggaran secara 100% offline-first dengan antarmuka Liquid Glass." />
+  <title>SakuKu v2.0.0 · Keuangan & Jadwal Liquid Glass</title>
+  <meta name="description" content="Catat keuangan pribadi, jadwal kerja, hari libur nasional, target tabungan, dan pengingat Dynamic Island secara 100% offline-first dengan antarmuka Liquid Glass." />
 
   <!-- PWA & iOS / macOS Home Screen Support -->
-  <meta name="theme-color" content="#ECF4F3" id="meta-theme-color" />
+  <meta name="theme-color" content="#070C1B" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" id="meta-apple-status" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" id="meta-apple-status" />
   <meta name="apple-mobile-web-app-title" content="SakuKu" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
@@ -21,6 +21,8 @@
 </head>
 <body>
   <div class="liquid-backdrop" aria-hidden="true">
+    <div class="sky-atmosphere"></div>
+    <div class="sky-sun-orb"></div>
     <div class="liquid-orb orb-1"></div>
     <div class="liquid-orb orb-2"></div>
     <div class="liquid-orb orb-3"></div>
@@ -29,7 +31,7 @@
   <div id="app" class="app-shell">
     <div class="state-loading" role="status" aria-live="polite">
       <div class="spinner" aria-hidden="true"></div>
-      <p>Memuat data keuangan...</p>
+      <p>Memuat data SakuKu...</p>
     </div>
   </div>
 

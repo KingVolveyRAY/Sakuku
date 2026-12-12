@@ -89,6 +89,48 @@ interface SakuKuDao {
     @Query("DELETE FROM quick_presets WHERE id = :id")
     suspend fun deleteQuickPreset(id: String)
 
+    // --- Schedules (v2.0.0) ---
+    @Query("SELECT * FROM schedules ORDER BY date_epoch_day ASC, start_minute ASC")
+    fun observeAllSchedules(): Flow<List<ScheduleEntity>>
+
+    @Query("SELECT * FROM schedules ORDER BY date_epoch_day ASC, start_minute ASC")
+    suspend fun getAllSchedulesOnce(): List<ScheduleEntity>
+
+    @Query("SELECT * FROM schedules WHERE id = :id LIMIT 1")
+    suspend fun getScheduleById(id: String): ScheduleEntity?
+
+    @Upsert
+    suspend fun upsertSchedule(schedule: ScheduleEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSchedules(schedules: List<ScheduleEntity>)
+
+    @Query("DELETE FROM schedules WHERE id = :id")
+    suspend fun deleteSchedule(id: String)
+
+    // --- Savings Goals (v2.0.0) ---
+    @Query("SELECT * FROM savings_goals ORDER BY created_at DESC")
+    fun observeAllSavingsGoals(): Flow<List<SavingsGoalEntity>>
+
+    @Query("SELECT * FROM savings_goals ORDER BY created_at DESC")
+    suspend fun getAllSavingsGoalsOnce(): List<SavingsGoalEntity>
+
+    @Upsert
+    suspend fun upsertSavingsGoal(goal: SavingsGoalEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavingsGoals(goals: List<SavingsGoalEntity>)
+
+    @Query("DELETE FROM savings_goals WHERE id = :id")
+    suspend fun deleteSavingsGoal(id: String)
+
+    // --- Bulk clear & replace ---
+    @Query("DELETE FROM savings_goals")
+    suspend fun clearSavingsGoals()
+
+    @Query("DELETE FROM schedules")
+    suspend fun clearSchedules()
+
     @Query("DELETE FROM quick_presets")
     suspend fun clearQuickPresets()
 
@@ -110,8 +152,12 @@ interface SakuKuDao {
         categories: List<CategoryEntity>,
         transactions: List<TransactionEntity>,
         budgets: List<BudgetEntity>,
-        presets: List<QuickPresetEntity>
+        presets: List<QuickPresetEntity>,
+        schedules: List<ScheduleEntity> = emptyList(),
+        savingsGoals: List<SavingsGoalEntity> = emptyList()
     ) {
+        clearSavingsGoals()
+        clearSchedules()
         clearQuickPresets()
         clearBudgets()
         clearTransactions()
@@ -123,5 +169,7 @@ interface SakuKuDao {
         insertTransactions(transactions)
         insertBudgets(budgets)
         insertQuickPresets(presets)
+        insertSchedules(schedules)
+        insertSavingsGoals(savingsGoals)
     }
 }

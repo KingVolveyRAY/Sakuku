@@ -9,7 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Layer 1: Primitive Tokens (Liquid Glass v1.1.0, aligned with DESIGN.md & WCAG AA >= 4.5:1)
+// Layer 1: Primitive Tokens (Liquid Glass v2.0.0 — Midnight Indigo + Cobalt Sky + SakuKu Emerald)
 private object PrimitiveColors {
     val Emerald700 = Color(0xFF047857)
     val Emerald500 = Color(0xFF10B981)
@@ -17,8 +17,17 @@ private object PrimitiveColors {
     val EmeraldSoftLight = Color(0xFFECFDF5)
     val EmeraldSoftDark = Color(0xFF064E3B)
 
-    val LightBgTop = Color(0xFFF4FAF8)
-    val LightBgBottom = Color(0xFFE7F2F4)
+    val Cobalt700 = Color(0xFF1D4ED8)
+    val Cobalt600 = Color(0xFF2563EB)
+    val Cobalt500 = Color(0xFF3B82F6)
+    val Sky400 = Color(0xFF38BDF8)
+    val SkySoftLight = Color(0xFFEFF6FF)
+    val SkySoftDark = Color(0xFF172554)
+
+    val LightBgTop = Color(0xFFEDF4FF)
+    val LightBgBottom = Color(0xFFF6F9FF)
+    val LightSkyTop = Color(0xFFBED8FF)
+    val LightSkyMid = Color(0xFFDCEBFF)
     val Slate50 = Color(0xFFF8FAFC)
     val Slate100 = Color(0xFFF1F5F9)
     val Slate200 = Color(0xFFE2E8F0)
@@ -26,27 +35,31 @@ private object PrimitiveColors {
     val Slate900 = Color(0xFF0F172A)
     val White = Color(0xFFFFFFFF)
 
-    val NightBgTop = Color(0xFF070D19)
-    val NightBgBottom = Color(0xFF0B1526)
-    val NightSurface = Color(0xFF151E2E)
-    val NightSurfaceHi = Color(0xFF1C293F)
-    val NightSurfaceVar = Color(0xFF1E293B)
-    val NightBorder = Color(0xFF243247)
-    val NightMuted = Color(0xFF94A3B8)
+    val NightBgTop = Color(0xFF070C1B)
+    val NightBgBottom = Color(0xFF0B1328)
+    val NightSkyTop = Color(0xFF18499C)
+    val NightSkyMid = Color(0xFF102A62)
+    val NightSurface = Color(0xFF111A30)
+    val NightSurfaceHi = Color(0xFF182442)
+    val NightSurfaceVar = Color(0xFF1C2947)
+    val NightBorder = Color(0xFF243456)
+    val NightMuted = Color(0xFF94A6C4)
 
     val Red700 = Color(0xFFB91C1C)
     val Red400 = Color(0xFFF87171)
     val RedSoftLight = Color(0xFFFEF2F2)
-    val RedSoftDark = Color(0xFF450A0A)
+    val RedSoftDark = Color(0xFF3F1319)
 
     val Amber700 = Color(0xFFB45309)
     val Amber400 = Color(0xFFFBBF24)
     val AmberSoftLight = Color(0xFFFFFBEB)
-    val AmberSoftDark = Color(0xFF451A03)
+    val AmberSoftDark = Color(0xFF3D250B)
 
-    val Blue600 = Color(0xFF2563EB)
-    val Blue400 = Color(0xFF60A5FA)
-    val Sky500 = Color(0xFF0EA5E9)
+    val Purple600 = Color(0xFF7C3AED)
+    val Purple400 = Color(0xFFA78BFA)
+    val PurpleSoftLight = Color(0xFFF5F3FF)
+    val PurpleSoftDark = Color(0xFF2A1C4D)
+
     val Teal600 = Color(0xFF0D9488)
     val Teal400 = Color(0xFF2DD4BF)
     val Rose600 = Color(0xFFE11D48)
@@ -59,6 +72,8 @@ data class SakuKuColors(
     val isDark: Boolean,
     val background: Color,
     val backgroundBottom: Color,
+    val skyTop: Color,
+    val skyMid: Color,
     val surface: Color,
     val surfaceVariant: Color,
     val border: Color,
@@ -67,6 +82,10 @@ data class SakuKuColors(
     val primary: Color,
     val onPrimary: Color,
     val primarySoft: Color,
+    val accentBlue: Color,
+    val accentBlueSoft: Color,
+    val accentPurple: Color,
+    val accentPurpleSoft: Color,
     val income: Color,
     val incomeSoft: Color,
     val expense: Color,
@@ -80,6 +99,8 @@ data class SakuKuColors(
     val glassHeroBottom: Color,
     val glassRimTop: Color,
     val glassRimBottom: Color,
+    val dockFill: Color,
+    val dockActivePill: Color,
     val orbPrimary: Color,
     val orbSecondary: Color
 )
@@ -88,61 +109,77 @@ val LightSakuKuColors = SakuKuColors(
     isDark = false,
     background = PrimitiveColors.LightBgTop,
     backgroundBottom = PrimitiveColors.LightBgBottom,
+    skyTop = PrimitiveColors.LightSkyTop,
+    skyMid = PrimitiveColors.LightSkyMid,
     surface = PrimitiveColors.White,
-    surfaceVariant = PrimitiveColors.Slate100.copy(alpha = 0.72f),
+    surfaceVariant = PrimitiveColors.Slate100.copy(alpha = 0.82f),
     border = PrimitiveColors.Slate200,
     textPrimary = PrimitiveColors.Slate900,
     textMuted = PrimitiveColors.Slate600,
     primary = PrimitiveColors.Emerald700,
     onPrimary = PrimitiveColors.White,
     primarySoft = PrimitiveColors.EmeraldSoftLight,
+    accentBlue = PrimitiveColors.Cobalt600,
+    accentBlueSoft = PrimitiveColors.SkySoftLight,
+    accentPurple = PrimitiveColors.Purple600,
+    accentPurpleSoft = PrimitiveColors.PurpleSoftLight,
     income = PrimitiveColors.Emerald700,
     incomeSoft = PrimitiveColors.EmeraldSoftLight,
     expense = PrimitiveColors.Red700,
     expenseSoft = PrimitiveColors.RedSoftLight,
     warning = PrimitiveColors.Amber700,
     warningSoft = PrimitiveColors.AmberSoftLight,
-    transfer = PrimitiveColors.Blue600,
-    glassFillTop = PrimitiveColors.White.copy(alpha = 0.84f),
-    glassFillBottom = PrimitiveColors.White.copy(alpha = 0.62f),
-    glassHeroTop = PrimitiveColors.White.copy(alpha = 0.90f),
-    glassHeroBottom = PrimitiveColors.EmeraldSoftLight.copy(alpha = 0.72f),
-    glassRimTop = PrimitiveColors.White.copy(alpha = 0.95f),
+    transfer = PrimitiveColors.Cobalt600,
+    glassFillTop = PrimitiveColors.White.copy(alpha = 0.88f),
+    glassFillBottom = PrimitiveColors.White.copy(alpha = 0.72f),
+    glassHeroTop = PrimitiveColors.Cobalt600.copy(alpha = 0.94f),
+    glassHeroBottom = PrimitiveColors.Cobalt700.copy(alpha = 0.88f),
+    glassRimTop = PrimitiveColors.White.copy(alpha = 0.96f),
     glassRimBottom = PrimitiveColors.Slate900.copy(alpha = 0.10f),
-    orbPrimary = PrimitiveColors.Emerald500.copy(alpha = 0.20f),
-    orbSecondary = PrimitiveColors.Sky500.copy(alpha = 0.16f)
+    dockFill = PrimitiveColors.White.copy(alpha = 0.78f),
+    dockActivePill = PrimitiveColors.SkySoftLight,
+    orbPrimary = PrimitiveColors.Cobalt500.copy(alpha = 0.16f),
+    orbSecondary = PrimitiveColors.Emerald500.copy(alpha = 0.14f)
 )
 
 val DarkSakuKuColors = SakuKuColors(
     isDark = true,
     background = PrimitiveColors.NightBgTop,
     backgroundBottom = PrimitiveColors.NightBgBottom,
+    skyTop = PrimitiveColors.NightSkyTop,
+    skyMid = PrimitiveColors.NightSkyMid,
     surface = PrimitiveColors.NightSurface,
-    surfaceVariant = PrimitiveColors.NightSurfaceVar.copy(alpha = 0.64f),
+    surfaceVariant = PrimitiveColors.NightSurfaceVar.copy(alpha = 0.76f),
     border = PrimitiveColors.NightBorder,
     textPrimary = PrimitiveColors.Slate50,
     textMuted = PrimitiveColors.NightMuted,
     primary = PrimitiveColors.Emerald400,
-    onPrimary = Color(0xFF052E16),
+    onPrimary = Color(0xFF042416),
     primarySoft = PrimitiveColors.EmeraldSoftDark,
+    accentBlue = PrimitiveColors.Sky400,
+    accentBlueSoft = PrimitiveColors.SkySoftDark,
+    accentPurple = PrimitiveColors.Purple400,
+    accentPurpleSoft = PrimitiveColors.PurpleSoftDark,
     income = PrimitiveColors.Emerald400,
     incomeSoft = PrimitiveColors.EmeraldSoftDark,
     expense = PrimitiveColors.Red400,
     expenseSoft = PrimitiveColors.RedSoftDark,
     warning = PrimitiveColors.Amber400,
     warningSoft = PrimitiveColors.AmberSoftDark,
-    transfer = PrimitiveColors.Blue400,
+    transfer = PrimitiveColors.Sky400,
     glassFillTop = PrimitiveColors.NightSurfaceHi.copy(alpha = 0.74f),
-    glassFillBottom = PrimitiveColors.NightSurface.copy(alpha = 0.56f),
-    glassHeroTop = Color(0xFF103734).copy(alpha = 0.66f),
-    glassHeroBottom = PrimitiveColors.NightSurface.copy(alpha = 0.78f),
+    glassFillBottom = PrimitiveColors.NightSurface.copy(alpha = 0.62f),
+    glassHeroTop = Color(0xFF2166D8).copy(alpha = 0.84f),
+    glassHeroBottom = Color(0xFF1A4FB3).copy(alpha = 0.68f),
     glassRimTop = PrimitiveColors.White.copy(alpha = 0.22f),
-    glassRimBottom = PrimitiveColors.White.copy(alpha = 0.05f),
-    orbPrimary = PrimitiveColors.Emerald500.copy(alpha = 0.22f),
-    orbSecondary = PrimitiveColors.Sky500.copy(alpha = 0.16f)
+    glassRimBottom = PrimitiveColors.White.copy(alpha = 0.06f),
+    dockFill = Color(0xFF111A30).copy(alpha = 0.66f),
+    dockActivePill = Color(0xFF070C1B).copy(alpha = 0.88f),
+    orbPrimary = PrimitiveColors.Cobalt600.copy(alpha = 0.24f),
+    orbSecondary = PrimitiveColors.Emerald500.copy(alpha = 0.16f)
 )
 
-val LocalSakuKuColors = staticCompositionLocalOf { LightSakuKuColors }
+val LocalSakuKuColors = staticCompositionLocalOf { DarkSakuKuColors }
 
 // Layer 3: Component, Spacing, Radius & Monetary Typography Tokens
 object SakuKuSpacing {
@@ -155,10 +192,12 @@ object SakuKuSpacing {
 }
 
 object SakuKuRadius {
-    val card = 20.dp
-    val input = 14.dp
-    val chip = 12.dp
-    val fab = 18.dp
+    val card = 24.dp
+    val bento = 22.dp
+    val input = 16.dp
+    val chip = 14.dp
+    val pill = 32.dp
+    val fab = 28.dp
 }
 
 object SakuKuNumericStyles {
@@ -168,6 +207,15 @@ object SakuKuNumericStyles {
         fontSize = 30.sp,
         lineHeight = 36.sp,
         letterSpacing = (-0.5).sp,
+        fontFeatureSettings = "tnum"
+    )
+
+    val bentoAmount = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.4).sp,
         fontFeatureSettings = "tnum"
     )
 
@@ -200,9 +248,10 @@ fun categoryAccentColor(token: String, isDark: Boolean): Color {
     return when (token.lowercase()) {
         "emerald" -> if (isDark) PrimitiveColors.Emerald400 else PrimitiveColors.Emerald700
         "amber" -> if (isDark) PrimitiveColors.Amber400 else PrimitiveColors.Amber700
-        "blue", "navy" -> if (isDark) PrimitiveColors.Blue400 else PrimitiveColors.Blue600
+        "blue", "navy" -> if (isDark) PrimitiveColors.Sky400 else PrimitiveColors.Cobalt600
         "rose" -> if (isDark) PrimitiveColors.Rose400 else PrimitiveColors.Rose600
         "teal" -> if (isDark) PrimitiveColors.Teal400 else PrimitiveColors.Teal600
+        "purple" -> if (isDark) PrimitiveColors.Purple400 else PrimitiveColors.Purple600
         else -> if (isDark) PrimitiveColors.NightMuted else PrimitiveColors.Slate600
     }
 }

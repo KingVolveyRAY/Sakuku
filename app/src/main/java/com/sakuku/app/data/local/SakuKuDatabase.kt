@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,9 +17,11 @@ import kotlinx.coroutines.launch
         CategoryEntity::class,
         TransactionEntity::class,
         BudgetEntity::class,
-        QuickPresetEntity::class
+        QuickPresetEntity::class,
+        ScheduleEntity::class,
+        SavingsGoalEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(SakuKuConverters::class)
@@ -28,6 +31,52 @@ abstract class SakuKuDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: SakuKuDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `schedules` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `date_epoch_day` INTEGER NOT NULL,
+                        `start_minute` INTEGER NOT NULL,
+                        `end_minute` INTEGER NOT NULL,
+                        `location` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `amount` INTEGER,
+                        `reminder_minutes_before` INTEGER NOT NULL,
+                        `dynamic_island_enabled` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `completed_at` INTEGER,
+                        `created_at` INTEGER NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_schedules_date_epoch_day` ON `schedules` (`date_epoch_day`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_schedules_status` ON `schedules` (`status`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `savings_goals` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `target_amount` INTEGER NOT NULL,
+                        `current_amount` INTEGER NOT NULL,
+                        `icon_key` TEXT NOT NULL,
+                        `color_token` TEXT NOT NULL,
+                        `deadline_epoch_day` INTEGER,
+                        `created_at` INTEGER NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         fun getInstance(context: Context): SakuKuDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -42,6 +91,7 @@ abstract class SakuKuDatabase : RoomDatabase() {
                 SakuKuDatabase::class.java,
                 "sakuku.db"
             )
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(object : Callback() {
                     override fun onCreate(sqliteDb: SupportSQLiteDatabase) {
                         super.onCreate(sqliteDb)

@@ -1,26 +1,43 @@
-// Offline-first IndexedDB persistence layer matching Android Room + DataStore schema.
+// Offline-first IndexedDB v2 persistence layer matching Android Room v2 + DataStore schema.
 
 import {
   BackupService,
+  DateFormatter,
   DefaultSeedData,
   FinanceCalculator,
   PaydayCycle,
+  ScheduleCalculator,
+  ScheduleCategory,
+  ScheduleStatus,
   ThemeMode,
   TransactionType,
   createId,
 } from "../domain/finance.js";
 
 const DB_NAME = "sakuku_db";
-const DB_VERSION = 1;
-const STORES = ["wallets", "categories", "transactions", "budgets", "quick_presets", "preferences"];
+const DB_VERSION = 2;
+const STORES = [
+  "wallets",
+  "categories",
+  "transactions",
+  "budgets",
+  "quick_presets",
+  "schedules",
+  "savings_goals",
+  "preferences",
+];
 
 const DEFAULT_PREFS = Object.freeze({
   id: "user_prefs",
-  themeMode: ThemeMode.SYSTEM,
+  themeMode: ThemeMode.DARK,
   privacyBlurEnabled: false,
   paydayStartDay: 1,
   pinHash: null,
   lastWalletId: null,
+  displayName: "Pengguna SakuKu",
+  profileRole: "Keuangan & Jadwal Pribadi",
+  showIndonesianHolidays: true,
+  dynamicIslandEnabled: true,
 });
 
 function reqToPromise(req) {
@@ -109,12 +126,14 @@ export class SakuKuStorage {
   async loadSnapshot() {
     await this.init();
     const tx = this.db.transaction(STORES, "readonly");
-    const [wallets, categories, transactions, budgets, quickPresets, prefs] = await Promise.all([
+    const [wallets, categories, transactions, budgets, quickPresets, schedules, savingsGoals, prefs] = await Promise.all([
       reqToPromise(tx.objectStore("wallets").getAll()),
       reqToPromise(tx.objectStore("categories").getAll()),
       reqToPromise(tx.objectStore("transactions").getAll()),
       reqToPromise(tx.objectStore("budgets").getAll()),
       reqToPromise(tx.objectStore("quick_presets").getAll()),
+      reqToPromise(tx.objectStore("schedules").getAll()),
+      reqToPromise(tx.objectStore("savings_goals").getAll()),
       reqToPromise(tx.objectStore("preferences").get("user_prefs")),
     ]);
 
@@ -122,6 +141,8 @@ export class SakuKuStorage {
     categories.sort((a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
     transactions.sort((a, b) => b.occurredAt - a.occurredAt || b.createdAt - a.createdAt);
     quickPresets.sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title));
+    schedules.sort((a, b) => (a.dateEpochDay - b.dateEpochDay) || (a.startMinute - b.startMinute));
+    savingsGoals.sort((a, b) => b.createdAt - a.createdAt);
 
     return {
       wallets,
@@ -130,6 +151,8 @@ export class SakuKuStorage {
       allTransactions: transactions,
       budgets,
       quickPresets,
+      schedules,
+      savingsGoals,
       preferences: { ...DEFAULT_PREFS, ...(prefs || {}) },
     };
   }
@@ -211,6 +234,157 @@ export class SakuKuStorage {
       if (!item) return undefined;
       return { ...item, deletedAt: null, updatedAt: Date.now() };
     });
+    await txDone(tx);
+  }
+
+  // --- Schedules ---
+  async saveSchedule({
+    existingId,
+    title,
+    category = ScheduleCategory.WORK,
+    dateKey,
+    startMinute = 540,
+    endMinute = 1020,
+    location = "",
+    note = "",
+    amount = null,
+    reminderMinutesBefore = 15,
+    dynamicIslandEnabled = true,
+  }) {
+    const trimmed = String(title ?? "").trim();
+    if (!trimmed) return { ok: false, message: "Judul jadwal wajib diisi" };
+    if (endMinute < startMinute) return { ok: false, message: "Jam selesai harus setelah jam mulai" };
+
+    await this.init();
+    const snapshot = await this.loadSnapshot();
+    const existing = existingId ? snapshot.schedules.find((s) => s.id === existingId) : null;
+    const now = Date.now();
+    const safeKey = dateKey || DateFormatter.localDateKey(now);
+    const entity = {
+      id: existing?.id || createId("sched"),
+      title: trimmed.slice(0, 64),
+      category,
+      dateKey: safeKey,
+      dateEpochDay: DateFormatter.dateKeyToEpochDay(safeKey),
+      startMinute: Math.min(1439, Math.max(0, startMinute)),
+      endMinute: Math.min(1439, Math.max(0, endMinute)),
+      location: String(location ?? "").trim().slice(0, 60),
+      note: String(note ?? "").trim().slice(0, 140),
+      amount: Number.isSafeInteger(amount) && amount > 0 ? amount : null,
+      reminderMinutesBefore: Number.isFinite(reminderMinutesBefore) ? reminderMinutesBefore : 15,
+      dynamicIslandEnabled: Boolean(dynamicIslandEnabled),
+      status: existing?.status || ScheduleStatus.UPCOMING,
+      completedAt: existing?.completedAt ?? null,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+
+    const tx = this.db.transaction(["schedules"], "readwrite");
+    tx.objectStore("schedules").put(entity);
+    await txDone(tx);
+    return { ok: true, schedule: entity };
+  }
+
+  async completeSchedule(schedule, { logLinkedTransaction = false } = {}) {
+    await this.init();
+    const now = Date.now();
+    const startMs = ScheduleCalculator.scheduleStartMillis(schedule);
+    const status = now > startMs + 5 * 60_000 ? ScheduleStatus.LATE : ScheduleStatus.ON_TIME;
+    const updated = { ...schedule, status, completedAt: now, updatedAt: now };
+
+    const tx = this.db.transaction(["schedules"], "readwrite");
+    tx.objectStore("schedules").put(updated);
+    await txDone(tx);
+
+    if (logLinkedTransaction && schedule.amount > 0) {
+      const snap = await this.loadSnapshot();
+      const activeWallet = snap.wallets.find((w) => !w.isArchived);
+      if (activeWallet) {
+        const txType = schedule.category === ScheduleCategory.BILL ? TransactionType.EXPENSE : TransactionType.INCOME;
+        const defaultCatId = txType === TransactionType.EXPENSE ? "cat_bills" : "cat_sidejob";
+        const cat = snap.categories.find((c) => c.id === defaultCatId) || snap.categories.find((c) => c.type === txType);
+        if (cat) {
+          await this.saveTransaction({
+            existingId: null,
+            type: txType,
+            amount: schedule.amount,
+            walletId: activeWallet.id,
+            targetWalletId: null,
+            categoryId: cat.id,
+            note: `Jadwal: ${schedule.title}`.slice(0, 120),
+            occurredAt: now,
+          });
+        }
+      }
+    }
+    return updated;
+  }
+
+  async reopenSchedule(schedule) {
+    await this.init();
+    const updated = { ...schedule, status: ScheduleStatus.UPCOMING, completedAt: null, updatedAt: Date.now() };
+    const tx = this.db.transaction(["schedules"], "readwrite");
+    tx.objectStore("schedules").put(updated);
+    await txDone(tx);
+    return updated;
+  }
+
+  async deleteSchedule(id) {
+    await this.init();
+    const tx = this.db.transaction(["schedules"], "readwrite");
+    tx.objectStore("schedules").delete(id);
+    await txDone(tx);
+  }
+
+  // --- Savings Goals ---
+  async saveSavingsGoal({ existingId, title, targetAmount, currentAmount = 0, iconKey = "savings", colorToken = "emerald" }) {
+    const trimmed = String(title ?? "").trim();
+    if (!trimmed) return { ok: false, message: "Nama target wajib diisi" };
+    if (!Number.isSafeInteger(targetAmount) || targetAmount <= 0) {
+      return { ok: false, message: "Target dana harus lebih dari Rp 0" };
+    }
+    await this.init();
+    const snap = await this.loadSnapshot();
+    const existing = existingId ? snap.savingsGoals.find((g) => g.id === existingId) : null;
+    const now = Date.now();
+    const tx = this.db.transaction(["savings_goals"], "readwrite");
+    tx.objectStore("savings_goals").put({
+      id: existing?.id || createId("goal"),
+      title: trimmed.slice(0, 40),
+      targetAmount,
+      currentAmount: Math.max(0, Number(currentAmount) || 0),
+      iconKey,
+      colorToken,
+      deadlineEpochDay: existing?.deadlineEpochDay ?? null,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    });
+    await txDone(tx);
+    return { ok: true };
+  }
+
+  async topUpSavingsGoal(goalId, deltaAmount) {
+    if (!Number.isSafeInteger(deltaAmount) || deltaAmount <= 0) {
+      return { ok: false, message: "Nominal tambah harus lebih dari Rp 0" };
+    }
+    await this.init();
+    const tx = this.db.transaction(["savings_goals"], "readwrite");
+    updateRecordInTx(tx, "savings_goals", goalId, (goal) => {
+      if (!goal) return undefined;
+      return {
+        ...goal,
+        currentAmount: Math.max(0, (goal.currentAmount || 0) + deltaAmount),
+        updatedAt: Date.now(),
+      };
+    });
+    await txDone(tx);
+    return { ok: true };
+  }
+
+  async deleteSavingsGoal(id) {
+    await this.init();
+    const tx = this.db.transaction(["savings_goals"], "readwrite");
+    tx.objectStore("savings_goals").delete(id);
     await txDone(tx);
   }
 
@@ -351,7 +525,7 @@ export class SakuKuStorage {
 
   async replaceAllWithBackup(validated) {
     await this.init();
-    const dataStores = ["wallets", "categories", "transactions", "budgets", "quick_presets"];
+    const dataStores = ["wallets", "categories", "transactions", "budgets", "quick_presets", "schedules", "savings_goals"];
     const tx = this.db.transaction(dataStores, "readwrite");
 
     for (const s of dataStores) {
@@ -362,6 +536,8 @@ export class SakuKuStorage {
     for (const t of validated.transactions) tx.objectStore("transactions").put(t);
     for (const b of validated.budgets) tx.objectStore("budgets").put(b);
     for (const p of validated.quickPresets) tx.objectStore("quick_presets").put(p);
+    for (const s of validated.schedules || []) tx.objectStore("schedules").put(s);
+    for (const g of validated.savingsGoals || []) tx.objectStore("savings_goals").put(g);
 
     await txDone(tx);
   }
@@ -374,6 +550,8 @@ export class SakuKuStorage {
       transactions: snap.allTransactions,
       budgets: snap.budgets,
       quickPresets: snap.quickPresets,
+      schedules: snap.schedules,
+      savingsGoals: snap.savingsGoals,
     });
   }
 

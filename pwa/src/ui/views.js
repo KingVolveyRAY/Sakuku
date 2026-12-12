@@ -1,7 +1,13 @@
+// Pure HTML view templates for SakuKu v2.0.0 PWA (Liquid Glass matching the 4 reference screens)
+
 import {
   BudgetAlertLevel,
   DateFormatter,
+  IndonesianHolidays,
   MoneyFormatter,
+  ScheduleCalculator,
+  ScheduleCategory,
+  ScheduleStatus,
   ThemeMode,
   TransactionType,
   WalletType,
@@ -14,18 +20,64 @@ import {
   resolveColorTokenCss,
 } from "./icons.js";
 
-function renderCycleBar(cycleLabel, cycleOffset) {
+function renderDonutRingSvg(percent, { size = 46, stroke = 5, color = "var(--primary)", track = "rgba(248, 113, 113, 0.28)", centerHtml = "" } = {}) {
+  const clamped = Math.min(100, Math.max(0, Number(percent) || 0));
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - clamped / 100);
   return `
-    <div class="cycle-bar" role="region" aria-label="Periode siklus">
-      <button type="button" class="icon-btn" data-action="shift-cycle" data-delta="-1" aria-label="Siklus sebelumnya">
-        ${iconSvg("chevronLeft", 20)}
-      </button>
-      <div class="cycle-center">
-        <span class="cycle-label">${escapeHtml(cycleLabel)}</span>
-        ${cycleOffset !== 0 ? `<button type="button" class="btn btn-text" style="min-height:36px;padding:0 8px;font-size:12px;" data-action="reset-cycle">Siklus ini</button>` : ""}
+    <div class="donut-wrap" style="width:${size}px;height:${size}px;">
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);" aria-hidden="true">
+        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}" />
+        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
+      </svg>
+      ${centerHtml ? `<div class="donut-center">${centerHtml}</div>` : ""}
+    </div>
+  `;
+}
+
+export function renderDynamicIsland(session, expanded) {
+  if (!session) return "";
+  const chip = ScheduleCalculator.computeCountdownChipText(session.targetMillis);
+  const readable = ScheduleCalculator.computeCountdownReadable(session.targetMillis);
+  return `
+    <div class="island-wrap">
+      <div class="dynamic-island ${expanded ? "expanded" : ""}" data-testid="dynamic-island-pill">
+        <button type="button" class="island-top" data-action="toggle-island-expand" aria-expanded="${expanded ? "true" : "false"}">
+          <span class="island-icon">${iconSvg("bell", 16)}</span>
+          <span class="island-meta">
+            <span class="island-title-row">
+              <span class="island-pulse" aria-hidden="true"></span>
+              <span class="island-title">${escapeHtml(session.title)}</span>
+            </span>
+            <span class="island-sub">${escapeHtml(session.subtitle)} · ${escapeHtml(readable)}</span>
+          </span>
+          <span class="island-chip tnum">${escapeHtml(chip)}</span>
+          <span style="color:#94A3B8;display:inline-flex;">${iconSvg(expanded ? "chevronup" : "chevrondown", 16)}</span>
+        </button>
+        ${expanded ? `
+          <div class="island-actions">
+            <button type="button" class="island-btn done" data-action="island-complete">${iconSvg("check", 14)} Selesai</button>
+            <button type="button" class="island-btn snooze" data-action="island-snooze">${iconSvg("clock", 14)} +10 mnt</button>
+            <button type="button" class="island-btn close" data-action="island-dismiss">${iconSvg("close", 14)} Tutup</button>
+          </div>
+        ` : ""}
       </div>
+    </div>
+  `;
+}
+
+export function renderCycleHeader(cycle, isCurrentCycle) {
+  return `
+    <div class="card cycle-bar" data-motion-card>
+      <button type="button" class="icon-btn" data-action="shift-cycle" data-delta="-1" aria-label="Siklus sebelumnya">
+        ${iconSvg("chevronleft", 20)}
+      </button>
+      <button type="button" class="cycle-label-btn ${isCurrentCycle ? "" : "shifted"}" data-action="reset-cycle" ${isCurrentCycle ? "disabled" : ""}>
+        ${escapeHtml(isCurrentCycle ? cycle.label : `${cycle.label} (Kembali)`)}
+      </button>
       <button type="button" class="icon-btn" data-action="shift-cycle" data-delta="1" aria-label="Siklus berikutnya">
-        ${iconSvg("chevronRight", 20)}
+        ${iconSvg("chevronright", 20)}
       </button>
     </div>
   `;
@@ -35,138 +87,204 @@ function renderTransactionRow(tx, walletsById, categoriesById, blur) {
   const wallet = walletsById.get(tx.walletId);
   const targetWallet = tx.targetWalletId ? walletsById.get(tx.targetWalletId) : null;
   const category = tx.categoryId ? categoriesById.get(tx.categoryId) : null;
-
-  const title = tx.type === TransactionType.TRANSFER ? "Pindah Saldo" : (category?.name || "Lainnya");
-  const baseSub = tx.type === TransactionType.TRANSFER
-    ? `${wallet?.name || "-"} -> ${targetWallet?.name || "-"}`
+  const isTransfer = tx.type === TransactionType.TRANSFER;
+  const title = isTransfer ? "Pindah Saldo" : (category?.name || "Lainnya");
+  const walletPart = isTransfer
+    ? `${wallet?.name || "-"} ke ${targetWallet?.name || "-"}`
     : (wallet?.name || "-");
-  const subtitle = tx.note ? `${baseSub} · ${tx.note}` : baseSub;
-
-  const cls = tx.type === TransactionType.INCOME
-    ? "income"
-    : tx.type === TransactionType.EXPENSE
-      ? "expense"
-      : "transfer";
-  const amountCls = tx.type === TransactionType.INCOME
-    ? "text-income"
-    : tx.type === TransactionType.EXPENSE
-      ? "text-expense"
-      : "text-transfer";
-  const iconKey = tx.type === TransactionType.TRANSFER ? "transfer" : (category?.iconKey || "other");
+  const sub = `${walletPart}${tx.note ? ` · ${tx.note}` : ""} · ${DateFormatter.formatTime(tx.occurredAt)}`;
+  const cls = tx.type === TransactionType.INCOME ? "income" : tx.type === TransactionType.EXPENSE ? "expense" : "transfer";
+  const iconKey = isTransfer ? "transfer" : (category?.iconKey || "other");
 
   return `
-    <button type="button" class="tx-row" data-motion-card data-action="edit-tx" data-id="${escapeHtml(tx.id)}">
-      <span class="tx-icon-box ${cls}">${iconSvg(iconKey, 20)}</span>
-      <span class="tx-meta">
-        <span class="tx-title" style="display:block;">${escapeHtml(title)}</span>
-        <span class="tx-sub" style="display:block;">${escapeHtml(subtitle)}</span>
-      </span>
-      <span class="tx-right">
-        <span class="tx-amount tnum ${amountCls}">${escapeHtml(MoneyFormatter.formatSignedRupiah(tx.amount, tx.type, blur))}</span>
-        <span class="tx-time tnum">${escapeHtml(DateFormatter.formatTime(tx.occurredAt))}</span>
-      </span>
-    </button>
-  `;
-}
-
-function renderEmptyState({ title, description, icon = "receipt", actionLabel = null, actionAttr = "" }) {
-  return `
-    <div class="state-card" data-motion-card>
-      <div style="color:var(--text-muted);">${iconSvg(icon, 32)}</div>
-      <div style="font-size:16px;font-weight:700;color:var(--text-primary);" data-word-reveal>${escapeHtml(title)}</div>
-      <div class="muted-text" style="max-width:340px;">${escapeHtml(description)}</div>
-      ${actionLabel ? `<button type="button" class="btn btn-primary" ${actionAttr}>${escapeHtml(actionLabel)}</button>` : ""}
+    <div class="card tx-row" data-motion-card data-action="edit-tx" data-id="${escapeHtml(tx.id)}" role="button" tabindex="0">
+      <div class="tx-icon-box ${cls}">${iconSvg(iconKey, 20)}</div>
+      <div class="tx-info">
+        <div class="tx-title">${escapeHtml(title)}</div>
+        <div class="tx-sub">${escapeHtml(sub)}</div>
+      </div>
+      <div class="tx-amount tnum ${cls}">${escapeHtml(MoneyFormatter.formatSignedRupiah(tx.amount, tx.type, blur))}</div>
     </div>
   `;
 }
 
-export function renderLockScreen(errorText) {
-  return `
-    <main class="lock-screen">
-      <div class="lock-card" data-motion-card>
-        <div class="lock-badge">${iconSvg("lock", 28)}</div>
-        <h1 class="lock-title" style="margin:0;font-size:22px;" data-word-reveal>SakuKu Terkunci</h1>
-        <p class="muted-text" style="margin:0;">Masukkan PIN lokal Anda untuk melihat dan mencatat data keuangan.</p>
-        <form id="unlock-form" class="card-stack" style="width:100%;">
-          <div class="field-group" style="text-align:left;">
-            <label class="field-label" for="unlock-pin-input">PIN Aplikasi</label>
-            <input id="unlock-pin-input" name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" class="text-input tnum ${errorText ? "error" : ""}" placeholder="Masukkan PIN 4-6 digit" required />
-            ${errorText ? `<div class="field-error" role="alert">${escapeHtml(errorText)}</div>` : ""}
-          </div>
-          <button type="submit" class="btn btn-primary btn-full">Buka Kunci</button>
-        </form>
-      </div>
-    </main>
-  `;
-}
-
 export function renderBeranda(derived) {
-  const {
-    activeCycle,
-    cycleOffset,
-    preferences,
-    summary,
-    walletsWithBalance,
-    quickPresets,
-    cycleTransactions,
-    walletsById,
-    categoriesById,
-  } = derived;
-  const blur = preferences.privacyBlurEnabled;
-  const activeWallets = walletsWithBalance.filter((item) => !item.wallet.isArchived);
-  const recent = cycleTransactions.slice(0, 5);
+  const blur = derived.preferences.privacyBlurEnabled;
+  const activeWallets = derived.walletsWithBalance.filter((w) => !w.wallet.isArchived);
+  const recentTxs = derived.cycleTransactions.slice(0, 4);
+  const firstName = String(derived.preferences.displayName || "Sahabat").trim().split(/\s+/)[0].slice(0, 20);
+  const greeting = DateFormatter.getGreetingByHour();
+  const todayLabel = DateFormatter.formatGreetingDate();
+  const nextSched = derived.nextSchedule;
+
+  const totalBudgetLimit = derived.budgetProgress.reduce((s, b) => s + b.budget.limitAmount, 0);
+  const totalBudgetSpent = derived.budgetProgress.reduce((s, b) => s + b.spentAmount, 0);
+  let ringLabel = "Kesiapan";
+  let ringPct = 100;
+  let ringSub = "Siap catat & jadwal";
+  if (derived.scheduleStats.totalCount > 0) {
+    ringLabel = "Ketepatan";
+    ringPct = derived.scheduleStats.onTimePercent;
+    ringSub = `${derived.scheduleStats.completedCount}/${derived.scheduleStats.totalCount} jadwal`;
+  } else if (totalBudgetLimit > 0) {
+    ringLabel = "Sisa anggaran";
+    ringPct = Math.max(0, Math.min(100, 100 - Math.round((totalBudgetSpent / totalBudgetLimit) * 100)));
+    ringSub = `${derived.budgetProgress.length} kategori`;
+  }
 
   return `
-    ${renderCycleBar(activeCycle.label, cycleOffset)}
+    <div class="screen-top-actions">
+      <button type="button" class="glass-circle-btn" data-action="toggle-blur" aria-label="${blur ? "Tampilkan saldo" : "Samarkan saldo"}">
+        ${iconSvg(blur ? "eyeoff" : "eye", 20)}
+      </button>
+      <button type="button" class="glass-circle-btn" data-action="trigger-island-test" aria-label="Tes Dynamic Island & Pengingat">
+        ${iconSvg("bell", 20)}
+      </button>
+      <button type="button" class="avatar-circle-btn" data-action="switch-tab" data-tab="PROFIL" aria-label="Buka Profil">
+        <img src="./icons/mascot-avatar.png" alt="Maskot Kuku SakuKu" />
+      </button>
+    </div>
 
-    <section class="card hero-glass" data-motion-card aria-label="Ringkasan Saldo">
-      <div class="hero-top">
-        <span class="muted-text" data-word-reveal>Total Saldo Aktif</span>
-        <button type="button" class="icon-btn" data-action="toggle-blur" aria-label="${blur ? "Tampilkan saldo" : "Samarkan saldo"}" title="${blur ? "Tampilkan saldo" : "Samarkan saldo"}">
-          ${iconSvg(blur ? "eyeOff" : "eye", 20)}
-        </button>
+    <div>
+      <p class="screen-eyebrow">${escapeHtml(todayLabel)}</p>
+      <h1 class="screen-title" data-word-reveal>${escapeHtml(`${greeting} ${firstName}`)}</h1>
+    </div>
+
+    <section class="card hero-featured-card" data-motion-card>
+      <div class="hero-featured-top">
+        <div class="hero-orb-badge">
+          <div class="hero-orb-inner">${iconSvg(nextSched ? "calendar" : "wallet", 24)}</div>
+        </div>
+        <div style="flex:1;min-width:0;">
+          ${nextSched ? `
+            <h2 class="hero-featured-title">${escapeHtml(nextSched.title)}</h2>
+            <p class="hero-featured-sub">${escapeHtml(ScheduleCalculator.formatTimeRange(nextSched.startMinute, nextSched.endMinute))} · ${escapeHtml(ScheduleCalculator.computeCountdownReadable(ScheduleCalculator.scheduleStartMillis(nextSched)))}</p>
+          ` : `
+            <h2 class="hero-featured-title">Belum ada jadwal ke depan</h2>
+            <p class="hero-featured-sub">Tambahkan jadwal kerja atau pengingat tagihan agar muncul di Dynamic Island.</p>
+          `}
+        </div>
       </div>
-      <p class="hero-amount tnum">${escapeHtml(MoneyFormatter.formatRupiah(summary.totalBalance, blur))}</p>
-      <hr class="divider" />
-      <div class="stat-grid">
-        <div class="stat-item">
-          <span class="stat-label">Masuk</span>
-          <span class="stat-value tnum text-income">+${escapeHtml(MoneyFormatter.formatRupiah(summary.cycleIncome, blur))}</span>
+      ${nextSched ? `
+        <div class="hero-cta-row">
+          <button type="button" class="hero-white-cta" style="flex:1;" data-action="pin-schedule-island" data-id="${escapeHtml(nextSched.id)}">
+            ${iconSvg("bell", 16)} Tampilkan di Island
+          </button>
+          <button type="button" class="hero-ghost-cta" data-action="complete-schedule" data-id="${escapeHtml(nextSched.id)}" data-with-tx="${nextSched.amount > 0 ? "1" : "0"}">
+            Selesai
+          </button>
         </div>
-        <div class="stat-item">
-          <span class="stat-label">Keluar</span>
-          <span class="stat-value tnum text-expense">-${escapeHtml(MoneyFormatter.formatRupiah(summary.cycleExpense, blur))}</span>
+      ` : `
+        <button type="button" class="hero-white-cta" data-action="open-schedule-modal">
+          ${iconSvg("plus", 18)} Tambah jadwal &amp; pengingat
+        </button>
+      `}
+    </section>
+
+    <div class="section-header">
+      <h2 class="section-title" style="color:var(--text-muted);" data-word-reveal>Ringkasan · ${escapeHtml(derived.activeCycle.label)}</h2>
+      <button type="button" class="link-btn" data-action="open-stats">Statistik</button>
+    </div>
+
+    <section class="bento-grid">
+      <div class="card bento-card" data-motion-card data-action="toggle-blur" role="button" tabindex="0">
+        <div class="bento-head">
+          <span class="bento-icon blue">${iconSvg("wallet", 15)}</span>
+          <span class="bento-label">Saldo total</span>
         </div>
-        <div class="stat-item">
-          <span class="stat-label">Selisih</span>
-          <span class="stat-value tnum ${summary.netCashflow >= 0 ? "text-income" : "text-expense"}">${escapeHtml(MoneyFormatter.formatRupiah(summary.netCashflow, blur))}</span>
+        <div>
+          <div class="bento-value tnum">${escapeHtml(MoneyFormatter.formatRupiah(derived.summary.totalBalance, blur))}</div>
+          <div class="bento-sub">${activeWallets.length} dompet aktif</div>
+        </div>
+      </div>
+
+      <div class="card bento-card" data-motion-card data-action="switch-tab" data-tab="JADWAL" role="button" tabindex="0">
+        <div class="bento-head">
+          <span class="bento-icon green">${iconSvg("checkcircle", 15)}</span>
+          <span class="bento-label">${escapeHtml(ringLabel)}</span>
+        </div>
+        <div class="bento-body-ring">
+          <div>
+            <div class="bento-value tnum">${ringPct}%</div>
+            <div class="bento-sub">${escapeHtml(ringSub)}</div>
+          </div>
+          ${renderDonutRingSvg(ringPct, { size: 46, stroke: 5 })}
+        </div>
+      </div>
+
+      <div class="card bento-card" data-motion-card data-action="switch-tab" data-tab="RIWAYAT" role="button" tabindex="0">
+        <div class="bento-head">
+          <span class="bento-icon purple">${iconSvg("arrowdown", 15)}</span>
+          <span class="bento-label">Pemasukan</span>
+        </div>
+        <div>
+          <div class="bento-value tnum" style="color:var(--income);">${escapeHtml(MoneyFormatter.formatRupiah(derived.summary.cycleIncome, blur))}</div>
+          <div class="bento-sub">Siklus berjalan</div>
+        </div>
+      </div>
+
+      <div class="card bento-card" data-motion-card data-action="switch-tab" data-tab="RIWAYAT" role="button" tabindex="0">
+        <div class="bento-head">
+          <span class="bento-icon amber">${iconSvg("hourglass", 15)}</span>
+          <span class="bento-label">Pengeluaran</span>
+        </div>
+        <div>
+          <div class="bento-value tnum" style="${derived.summary.cycleExpense > 0 ? "color:var(--expense);" : ""}">${escapeHtml(MoneyFormatter.formatRupiah(derived.summary.cycleExpense, blur))}</div>
+          <div class="bento-sub">${derived.scheduleStats.upcomingCount > 0 ? `${derived.scheduleStats.upcomingCount} jadwal menunggu` : "Semua jadwal aman"}</div>
         </div>
       </div>
     </section>
 
-    ${activeWallets.length > 0 ? `
-      <section class="card-stack" aria-label="Dompet Anda">
-        <h2 class="section-title" data-word-reveal>Dompet Anda</h2>
-        <div class="h-scroll" data-lenis-prevent-horizontal>
-          ${activeWallets.map(({ wallet, currentBalance }) => `
-            <div class="wallet-mini-card" data-motion-card>
-              <div class="wallet-mini-head">
-                <span style="color:var(--primary);display:inline-flex;">${iconSvg(wallet.iconKey, 18)}</span>
-                <span>${escapeHtml(wallet.name)}</span>
+    ${renderCycleHeader(derived.activeCycle, derived.cycleOffset === 0)}
+
+    ${derived.savingsGoals.length > 0 ? `
+      <div>
+        <div class="section-header" style="margin-bottom:8px;">
+          <h2 class="section-title" data-word-reveal>Target Tabungan</h2>
+          <button type="button" class="link-btn" data-action="open-stats">Kelola</button>
+        </div>
+        <div class="h-scroll">
+          ${derived.savingsGoals.map((item) => `
+            <div class="card savings-mini" data-motion-card data-action="open-topup-goal" data-id="${escapeHtml(item.goal.id)}" role="button" tabindex="0">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;min-width:0;">
+                  <span style="color:var(--primary);display:inline-flex;">${iconSvg("savings", 16)}</span>
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.goal.title)}</span>
+                </span>
+                <span class="tnum" style="font-size:12px;font-weight:700;color:var(--primary);">${item.percentage}%</span>
               </div>
-              <div class="wallet-mini-bal tnum">${escapeHtml(MoneyFormatter.formatRupiah(currentBalance, blur))}</div>
+              <div class="progress-track"><div class="progress-fill" style="width:${item.percentage}%;"></div></div>
+              <div class="muted-text tnum" style="font-size:11.5px;">${escapeHtml(MoneyFormatter.formatRupiah(item.goal.currentAmount, blur))} / ${escapeHtml(MoneyFormatter.formatRupiah(item.goal.targetAmount, blur))}</div>
             </div>
           `).join("")}
         </div>
-      </section>
+      </div>
     ` : ""}
 
-    ${quickPresets.length > 0 ? `
-      <section class="card-stack" aria-label="Template Catat Cepat">
-        <h2 class="section-title" data-word-reveal>Template Catat Cepat</h2>
-        <div class="h-scroll" data-lenis-prevent-horizontal>
-          ${quickPresets.map((p) => `
-            <button type="button" class="preset-chip" data-motion-card data-action="open-preset" data-id="${escapeHtml(p.id)}">
+    ${activeWallets.length > 0 ? `
+      <div>
+        <div class="section-header" style="margin-bottom:8px;">
+          <h2 class="section-title" data-word-reveal>Dompet Anda</h2>
+        </div>
+        <div class="h-scroll">
+          ${activeWallets.map((item) => `
+            <div class="card wallet-mini" data-motion-card>
+              <div class="wallet-mini-head">${iconSvg(item.wallet.iconKey, 17)}<span>${escapeHtml(item.wallet.name)}</span></div>
+              <div class="wallet-mini-bal tnum" style="${item.currentBalance < 0 ? "color:var(--expense);" : ""}">${escapeHtml(MoneyFormatter.formatRupiah(item.currentBalance, blur))}</div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    ` : ""}
+
+    ${derived.quickPresets.length > 0 ? `
+      <div>
+        <div class="section-header" style="margin-bottom:8px;">
+          <h2 class="section-title" data-word-reveal>Template Catat Cepat</h2>
+        </div>
+        <div class="h-scroll">
+          ${derived.quickPresets.map((p) => `
+            <button type="button" class="preset-chip" data-action="open-preset" data-id="${escapeHtml(p.id)}">
               <span style="color:var(--primary);display:inline-flex;">${iconSvg("bolt", 16)}</span>
               <span>
                 <span class="preset-chip-title">${escapeHtml(p.title)}</span>
@@ -175,383 +293,716 @@ export function renderBeranda(derived) {
             </button>
           `).join("")}
         </div>
-      </section>
+      </div>
     ` : ""}
 
-    <section class="card-stack" aria-label="Transaksi Siklus Ini">
-      <div class="section-header">
+    <div>
+      <div class="section-header" style="margin-bottom:8px;">
         <h2 class="section-title" data-word-reveal>Transaksi Siklus Ini</h2>
-        ${cycleTransactions.length > 0 ? `<button type="button" class="btn btn-text" data-action="switch-tab" data-tab="RIWAYAT">Lihat Semua</button>` : ""}
+        ${derived.cycleTransactions.length > 0 ? `<button type="button" class="link-btn" data-action="switch-tab" data-tab="RIWAYAT">Lihat Semua</button>` : ""}
       </div>
-      ${recent.length === 0 ? renderEmptyState({
-        title: "Belum ada catatan di siklus ini",
-        description: "Catat pemasukan, pengeluaran, atau pindah saldo antar dompet dalam hitungan detik.",
-        actionLabel: "Catat Transaksi Pertama",
-        actionAttr: 'data-action="open-new-tx"',
-      }) : `
-        <div class="tx-list">
-          ${recent.map((tx) => renderTransactionRow(tx, walletsById, categoriesById, blur)).join("")}
+      ${recentTxs.length === 0 ? `
+        <div class="card state-card" data-motion-card>
+          <div style="color:var(--text-muted);">${iconSvg("receipt", 30)}</div>
+          <div style="font-weight:700;">Belum ada catatan di siklus ini</div>
+          <div class="muted-text">Catat pemasukan, pengeluaran, atau pindah saldo antar dompet dalam hitungan detik.</div>
+          <button type="button" class="btn btn-primary" data-action="open-new-tx">Catat Transaksi Pertama</button>
+        </div>
+      ` : `
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${recentTxs.map((tx) => renderTransactionRow(tx, derived.walletsById, derived.categoriesById, blur)).join("")}
         </div>
       `}
+    </div>
+  `;
+}
+
+export function renderJadwal(derived, ui) {
+  const year = ui.calendarYear;
+  const month = ui.calendarMonth;
+  const monthLabel = DateFormatter.formatMonthTitle(year, month);
+  const todayKey = DateFormatter.localDateKey(Date.now());
+  const selectedKey = ui.selectedDateKey || todayKey;
+  const showHolidays = derived.preferences.showIndonesianHolidays !== false;
+
+  const holidays = IndonesianHolidays.forMonth(year, month);
+  const holidayMap = IndonesianHolidays.byDateMap(year, month);
+  const schedDateSet = new Set(derived.schedules.map((s) => s.dateKey));
+  const cells = ScheduleCalculator.buildMonthGridCells(year, month);
+  const stats = ScheduleCalculator.computeStats(derived.schedules, year, month);
+
+  const monthPrefix = `${year}-${DateFormatter.pad2(month)}-`;
+  const visibleSchedules = ui.filterBySelectedDay
+    ? derived.schedules.filter((s) => s.dateKey === selectedKey)
+    : derived.schedules.filter((s) => s.dateKey.startsWith(monthPrefix));
+
+  const catLabels = { WORK: "Kerja", MEETING: "Rapat", BILL: "Tagihan", PERSONAL: "Pribadi" };
+
+  return `
+    <div class="screen-top-actions">
+      <button type="button" class="glass-circle-btn" data-action="open-schedule-modal" aria-label="Tambah jadwal baru">
+        ${iconSvg("plus", 22)}
+      </button>
+    </div>
+
+    <div>
+      <p class="screen-eyebrow">${escapeHtml(monthLabel)}</p>
+      <h1 class="screen-title" data-word-reveal>Jadwal</h1>
+    </div>
+
+    <section class="card calendar-card" data-motion-card>
+      <div class="cal-nav">
+        <button type="button" class="cal-nav-btn" data-action="cal-shift-month" data-delta="-1" aria-label="Bulan sebelumnya">
+          ${iconSvg("chevronleft", 18)}
+        </button>
+        <div class="cal-month-title">${escapeHtml(monthLabel)}</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="cal-nav-btn" data-action="cal-shift-month" data-delta="1" aria-label="Bulan berikutnya">
+            ${iconSvg("chevronright", 18)}
+          </button>
+          <button type="button" class="cal-view-pill" data-action="cal-toggle-scope">
+            ${iconSvg("calendar", 14)} ${ui.filterBySelectedDay ? "Hari" : "Bulan"}
+          </button>
+        </div>
+      </div>
+
+      <div class="cal-weekdays">
+        ${["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((d, i) => `<div class="cal-weekday ${i === 6 ? "sun" : ""}">${d}</div>`).join("")}
+      </div>
+
+      <div class="cal-grid">
+        ${cells.map((c) => {
+          const hol = showHolidays ? holidayMap.get(c.dateKey) : null;
+          const hasSched = schedDateSet.has(c.dateKey);
+          const cls = [
+            "cal-cell",
+            !c.inMonth ? "out-month" : "",
+            c.isSunday ? "sunday" : "",
+            c.dateKey === todayKey ? "today" : "",
+            c.dateKey === selectedKey ? "selected" : "",
+            hol?.kind === "NATIONAL" ? "holiday-national" : "",
+            hol?.kind === "JOINT_LEAVE" ? "holiday-joint" : "",
+            hol?.kind === "OBSERVANCE" ? "holiday-obs" : "",
+          ].filter(Boolean).join(" ");
+          return `
+            <button type="button" class="${cls}" data-action="cal-select-day" data-date="${c.dateKey}">
+              <span class="tnum">${c.day}</span>
+              <span class="cal-dots">
+                ${hasSched ? `<span class="cal-dot sched"></span>` : ""}
+                ${hol ? `<span class="cal-dot ${hol.kind === "OBSERVANCE" ? "obs" : "holiday"}"></span>` : ""}
+              </span>
+            </button>
+          `;
+        }).join("")}
+      </div>
+
+      <div class="cal-legend">
+        <span class="cal-legend-item"><span class="cal-dot sched"></span> Ada jadwal</span>
+        <span class="cal-legend-item"><span class="cal-dot holiday"></span> Libur / cuti bersama</span>
+        <span class="cal-legend-item"><span class="cal-dot obs"></span> Perayaan</span>
+      </div>
+
+      ${showHolidays && holidays.length > 0 ? `
+        <div class="holiday-list">
+          ${holidays.map((h) => {
+            const tone = h.kind === "OBSERVANCE" ? "purple" : "red";
+            return `
+              <div class="holiday-row">
+                <span class="holiday-day-box ${tone} tnum">${h.day}</span>
+                <span style="flex:1;min-width:0;">${escapeHtml(h.name)}</span>
+                <span class="holiday-kind-tag ${tone}">${escapeHtml(h.label)}</span>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      ` : ""}
+
+      <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <span style="color:var(--text-muted);display:inline-flex;">${iconSvg("beach", 19)}</span>
+          <div>
+            <div style="font-size:14.5px;font-weight:700;">Hari libur nasional</div>
+            <div class="muted-text" style="font-size:12px;">Dataset lokal Indonesia 2025-2027</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button type="button" class="icon-btn" style="color:var(--accent-blue);" data-action="cal-reset-today" aria-label="Kembali ke hari ini">
+            ${iconSvg("refresh", 18)}
+          </button>
+          <button type="button" class="toggle-switch ${showHolidays ? "on" : ""}" data-action="toggle-holidays" role="switch" aria-checked="${showHolidays}" aria-label="Tampilkan hari libur nasional"></button>
+        </div>
+      </div>
     </section>
+
+    <section class="card ratio-card" data-motion-card>
+      ${renderDonutRingSvg(stats.completionPercent, {
+        size: 56,
+        stroke: 6,
+        track: "var(--surface-var)",
+        centerHtml: `<span style="color:var(--primary);display:inline-flex;">${iconSvg("check", 20)}</span>`,
+      })}
+      <div class="ratio-col">
+        <div class="muted-text" style="font-size:12px;">Rasio selesai</div>
+        <div class="ratio-num tnum">${stats.completionPercent}%</div>
+      </div>
+      <div class="ratio-divider"></div>
+      <div class="ratio-col">
+        <div class="muted-text" style="font-size:12px;">Sesi selesai</div>
+        <div class="ratio-num tnum">${stats.completedCount} / ${stats.totalCount}</div>
+      </div>
+    </section>
+
+    <div class="section-header">
+      <h2 class="section-title" data-word-reveal>${ui.filterBySelectedDay ? `Agenda · ${escapeHtml(selectedKey)}` : `Agenda ${escapeHtml(monthLabel)}`}</h2>
+      ${ui.filterBySelectedDay ? `<button type="button" class="link-btn" data-action="cal-toggle-scope">Tampilkan bulan</button>` : ""}
+    </div>
+
+    ${visibleSchedules.length === 0 ? `
+      <div class="card state-card" data-motion-card>
+        <div style="color:var(--text-muted);">${iconSvg("calendar", 30)}</div>
+        <div style="font-weight:700;">Belum ada jadwal pada periode ini</div>
+        <div class="muted-text">Atur jadwal kerja, rapat, atau pengingat tagihan agar selalu tampil di Dynamic Island.</div>
+        <button type="button" class="btn btn-primary" data-action="open-schedule-modal">Tambah Jadwal</button>
+      </div>
+    ` : `
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${visibleSchedules.map((s) => {
+          const badge = DateFormatter.formatDayBadgeFromKey(s.dateKey);
+          const statusMeta = s.status === ScheduleStatus.ON_TIME || s.status === ScheduleStatus.DONE
+            ? { label: "Tepat", cls: "ontime" }
+            : s.status === ScheduleStatus.LATE
+              ? { label: "Terlambat", cls: "late" }
+              : { label: "Terjadwal", cls: "upcoming" };
+          return `
+            <div class="card" data-motion-card style="padding:14px;">
+              <div style="display:flex;align-items:center;gap:12px;cursor:pointer;" data-action="edit-schedule" data-id="${escapeHtml(s.id)}">
+                <div class="date-badge-box">
+                  <span class="date-badge-dow">${escapeHtml(badge.dow)}</span>
+                  <span class="date-badge-num tnum">${escapeHtml(badge.day)}</span>
+                </div>
+                <div class="tx-info">
+                  <div class="tx-title">${escapeHtml(s.title)}</div>
+                  <div class="tx-sub">${escapeHtml(ScheduleCalculator.formatTimeRange(s.startMinute, s.endMinute))} · ${escapeHtml(catLabels[s.category] || "Kerja")}${s.location ? ` · ${escapeHtml(s.location)}` : ""}</div>
+                  ${s.amount > 0 ? `<div class="tnum" style="font-size:12px;font-weight:700;color:${s.category === "BILL" ? "var(--warning)" : "var(--primary)"};">${escapeHtml(MoneyFormatter.formatRupiah(s.amount, derived.preferences.privacyBlurEnabled))}</div>` : ""}
+                </div>
+                <span class="status-badge-pill ${statusMeta.cls}">${statusMeta.label}</span>
+              </div>
+              <div class="sched-action-row">
+                ${s.status === ScheduleStatus.UPCOMING ? `
+                  <button type="button" class="mini-pill-btn blue" data-action="pin-schedule-island" data-id="${escapeHtml(s.id)}">
+                    ${iconSvg("bell", 14)} Pin Island
+                  </button>
+                  <button type="button" class="mini-pill-btn green" data-action="complete-schedule" data-id="${escapeHtml(s.id)}" data-with-tx="${s.amount > 0 ? "1" : "0"}">
+                    ${iconSvg("check", 14)} ${s.amount > 0 ? "Selesai + Catat" : "Selesai"}
+                  </button>
+                ` : `
+                  <button type="button" class="mini-pill-btn muted" data-action="reopen-schedule" data-id="${escapeHtml(s.id)}">
+                    ${iconSvg("refresh", 14)} Buka Kembali
+                  </button>
+                `}
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `}
   `;
 }
 
 export function renderHistoryResults(derived, ui) {
-  const {
-    cycleTransactions,
-    walletsById,
-    categoriesById,
-    preferences,
-  } = derived;
-  const blur = preferences.privacyBlurEnabled;
-  const q = ui.historySearch.trim().toLowerCase();
-
-  const filtered = cycleTransactions.filter((tx) => {
+  const blur = derived.preferences.privacyBlurEnabled;
+  const q = String(ui.historySearch || "").trim().toLowerCase();
+  const filtered = derived.cycleTransactions.filter((tx) => {
     if (ui.historyTypeFilter && tx.type !== ui.historyTypeFilter) return false;
-    if (ui.historyWalletFilter && tx.walletId !== ui.historyWalletFilter && tx.targetWalletId !== ui.historyWalletFilter) {
-      return false;
-    }
+    if (ui.historyWalletFilter && tx.walletId !== ui.historyWalletFilter && tx.targetWalletId !== ui.historyWalletFilter) return false;
     if (q) {
-      const catName = tx.categoryId ? (categoriesById.get(tx.categoryId)?.name || "") : "Pindah Saldo";
-      const walletName = walletsById.get(tx.walletId)?.name || "";
-      const targetName = tx.targetWalletId ? (walletsById.get(tx.targetWalletId)?.name || "") : "";
-      const hay = `${tx.note} ${catName} ${walletName} ${targetName}`.toLowerCase();
+      const cat = tx.categoryId ? (derived.categoriesById.get(tx.categoryId)?.name || "") : "pindah saldo";
+      const wallet = derived.walletsById.get(tx.walletId)?.name || "";
+      const hay = `${tx.note || ""} ${cat} ${wallet}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
-  const netFiltered = filtered.reduce((acc, tx) => {
-    if (tx.type === TransactionType.INCOME) return acc + tx.amount;
-    if (tx.type === TransactionType.EXPENSE) return acc - tx.amount;
-    return acc;
-  }, 0);
+  const net = filtered.reduce((acc, t) => acc + (t.type === TransactionType.INCOME ? t.amount : t.type === TransactionType.EXPENSE ? -t.amount : 0), 0);
+  const summaryHtml = `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:0 4px;">
+      <span class="muted-text">${filtered.length} transaksi di periode ini</span>
+      <span class="tnum" style="font-size:12.5px;font-weight:700;color:${net >= 0 ? "var(--income)" : "var(--expense)"};">Netto ${escapeHtml(MoneyFormatter.formatRupiah(net, blur))}</span>
+    </div>
+  `;
 
-  const hasFilters = Boolean(q || ui.historyTypeFilter || ui.historyWalletFilter);
-
-  const grouped = new Map();
-  const nowMs = Date.now();
-  for (const tx of filtered) {
-    const key = DateFormatter.localDateKey(tx.occurredAt);
-    if (!grouped.has(key)) {
-      grouped.set(key, {
-        label: DateFormatter.formatDayHeader(tx.occurredAt, nowMs),
-        items: [],
-      });
-    }
-    grouped.get(key).items.push(tx);
+  if (filtered.length === 0) {
+    const hasFilters = Boolean(q || ui.historyTypeFilter || ui.historyWalletFilter);
+    return `
+      ${summaryHtml}
+      <div class="card state-card">
+        <div style="color:var(--text-muted);">${iconSvg("receipt", 28)}</div>
+        <div style="font-weight:700;">${hasFilters ? "Tidak ada transaksi yang cocok" : "Belum ada transaksi di periode ini"}</div>
+        <div class="muted-text">${hasFilters ? "Ubah kata kunci pencarian atau reset filter." : "Mulai catat pemasukan atau pengeluaran agar riwayat rapi."}</div>
+        <button type="button" class="btn btn-primary" data-action="${hasFilters ? "reset-history-filters" : "open-new-tx"}">${hasFilters ? "Reset Filter" : "Tambah Transaksi"}</button>
+      </div>
+    `;
   }
 
-  return `
-    <div class="summary-bar">
-      <span class="muted-text">${filtered.length} transaksi</span>
-      <span class="tnum ${netFiltered >= 0 ? "text-income" : "text-expense"}">
-        Arus bersih: ${escapeHtml(MoneyFormatter.formatRupiah(netFiltered, blur))}
-      </span>
-    </div>
+  const groups = new Map();
+  for (const tx of filtered) {
+    const key = DateFormatter.localDateKey(tx.occurredAt);
+    if (!groups.has(key)) groups.set(key, { label: DateFormatter.formatDayHeader(tx.occurredAt), items: [] });
+    groups.get(key).items.push(tx);
+  }
 
-    ${filtered.length === 0 ? (
-      hasFilters
-        ? renderEmptyState({
-          title: "Tidak ada transaksi yang cocok",
-          description: "Coba ubah kata kunci pencarian atau reset filter untuk melihat seluruh catatan.",
-          actionLabel: "Reset Filter",
-          actionAttr: 'data-action="reset-history-filters"',
-        })
-        : renderEmptyState({
-          title: "Belum ada transaksi di periode ini",
-          description: "Mulai catat pemasukan atau pengeluaran agar riwayat keuangan tercatat rapi.",
-          actionLabel: "Tambah Transaksi",
-          actionAttr: 'data-action="open-new-tx"',
-        })
-    ) : Array.from(grouped.values()).map((group) => `
-      <div class="card-stack" style="gap:8px;">
-        <div class="date-group-header">${escapeHtml(group.label)}</div>
-        <div class="tx-list">
-          ${group.items.map((tx) => renderTransactionRow(tx, walletsById, categoriesById, blur)).join("")}
-        </div>
-      </div>
-    `).join("")}
-  `;
+  let html = summaryHtml;
+  for (const [, grp] of groups.entries()) {
+    html += `<div class="settings-group-label">${escapeHtml(grp.label)} · ${grp.items.length} catatan</div>`;
+    html += `<div style="display:flex;flex-direction:column;gap:8px;">${grp.items.map((tx) => renderTransactionRow(tx, derived.walletsById, derived.categoriesById, blur)).join("")}</div>`;
+  }
+  return html;
 }
 
 export function renderRiwayat(derived, ui) {
+  const blur = derived.preferences.privacyBlurEnabled;
+  const seg = ui.riwayatSegment || "TRANSAKSI";
   const activeWallets = derived.walletsWithBalance.filter((w) => !w.wallet.isArchived);
 
-  return `
-    ${renderCycleBar(derived.activeCycle.label, derived.cycleOffset)}
-
-    <div class="input-with-icon">
-      <span class="leading-icon">${iconSvg("search", 18)}</span>
-      <input
-        id="history-search-input"
-        type="text"
-        class="text-input"
-        placeholder="Cari catatan, kategori, atau dompet"
-        value="${escapeHtml(ui.historySearch)}"
-        aria-label="Cari transaksi"
-      />
-      <button type="button" id="clear-history-search-btn" class="icon-btn trailing-btn" data-action="clear-history-search" aria-label="Hapus pencarian" ${ui.historySearch ? "" : "hidden"}>
-        ${iconSvg("close", 18)}
-      </button>
-    </div>
-
-    <div class="card-stack" style="gap:8px;">
-      <div class="h-scroll" data-lenis-prevent-horizontal role="group" aria-label="Filter tipe transaksi">
-        <button type="button" class="chip-btn ${ui.historyTypeFilter === null ? "active" : ""}" data-action="filter-type" data-type="">Semua Tipe</button>
-        <button type="button" class="chip-btn ${ui.historyTypeFilter === TransactionType.EXPENSE ? "active-expense" : ""}" data-action="filter-type" data-type="${TransactionType.EXPENSE}">Keluar</button>
-        <button type="button" class="chip-btn ${ui.historyTypeFilter === TransactionType.INCOME ? "active-income" : ""}" data-action="filter-type" data-type="${TransactionType.INCOME}">Masuk</button>
-        <button type="button" class="chip-btn ${ui.historyTypeFilter === TransactionType.TRANSFER ? "active" : ""}" data-action="filter-type" data-type="${TransactionType.TRANSFER}">Transfer</button>
+  let segmentBody = "";
+  if (seg === "TRANSAKSI") {
+    segmentBody = `
+      ${renderCycleHeader(derived.activeCycle, derived.cycleOffset === 0)}
+      <div class="search-wrap">
+        <span class="search-icon">${iconSvg("search", 18)}</span>
+        <input id="history-search-input" type="search" class="search-input" placeholder="Cari catatan, kategori, atau dompet" value="${escapeHtml(ui.historySearch)}" />
+        <button type="button" id="clear-history-search-btn" class="search-clear" data-action="clear-history-search" aria-label="Hapus pencarian" ${ui.historySearch ? "" : "hidden"}>${iconSvg("close", 16)}</button>
       </div>
-      <div class="h-scroll" data-lenis-prevent-horizontal role="group" aria-label="Filter dompet">
-        <button type="button" class="chip-btn ${ui.historyWalletFilter === null ? "active" : ""}" data-action="filter-wallet" data-wallet="">Semua Dompet</button>
-        ${activeWallets.map(({ wallet }) => `
-          <button type="button" class="chip-btn ${ui.historyWalletFilter === wallet.id ? "active" : ""}" data-action="filter-wallet" data-wallet="${escapeHtml(wallet.id)}">${escapeHtml(wallet.name)}</button>
+      <div class="chip-row">
+        <button type="button" class="chip ${!ui.historyTypeFilter ? "selected" : ""}" data-action="filter-type" data-type="">Semua</button>
+        <button type="button" class="chip ${ui.historyTypeFilter === "EXPENSE" ? "selected-expense" : ""}" data-action="filter-type" data-type="EXPENSE">Keluar</button>
+        <button type="button" class="chip ${ui.historyTypeFilter === "INCOME" ? "selected-income" : ""}" data-action="filter-type" data-type="INCOME">Masuk</button>
+        <button type="button" class="chip ${ui.historyTypeFilter === "TRANSFER" ? "selected" : ""}" data-action="filter-type" data-type="TRANSFER">Transfer</button>
+        ${activeWallets.map((w) => `
+          <button type="button" class="chip ${ui.historyWalletFilter === w.wallet.id ? "selected" : ""}" data-action="filter-wallet" data-wallet="${escapeHtml(w.wallet.id)}">${escapeHtml(w.wallet.name)}</button>
         `).join("")}
       </div>
-    </div>
+      <div id="history-results" style="display:flex;flex-direction:column;gap:10px;">
+        ${renderHistoryResults(derived, ui)}
+      </div>
+    `;
+  } else if (seg === "ANGGARAN") {
+    segmentBody = `
+      ${renderCycleHeader(derived.activeCycle, derived.cycleOffset === 0)}
 
-    <div id="history-results" class="card-stack" style="gap:10px;">
-      ${renderHistoryResults(derived, ui)}
-    </div>
-  `;
-}
-
-export function renderAnggaran(derived) {
-  const { activeCycle, cycleOffset, preferences, budgetProgress, expenseBreakdown, categories } = derived;
-  const blur = preferences.privacyBlurEnabled;
-  const expenseCategories = categories.filter((c) => c.type === TransactionType.EXPENSE);
-
-  const totalLimit = budgetProgress.reduce((s, item) => s + item.budget.limitAmount, 0);
-  const totalSpent = budgetProgress.reduce((s, item) => s + item.spentAmount, 0);
-  const overallPct = totalLimit > 0 ? Math.round((totalSpent / totalLimit) * 100) : 0;
-  const overallFraction = totalLimit > 0 ? Math.min(100, Math.max(0, (totalSpent / totalLimit) * 100)) : 0;
-  const overallColor = overallPct >= 100 ? "var(--expense)" : overallPct >= 80 ? "var(--warning)" : "var(--primary)";
-
-  return `
-    ${renderCycleBar(activeCycle.label, cycleOffset)}
-
-    ${budgetProgress.length > 0 ? `
-      <section class="card card-stack" data-motion-card aria-label="Total Anggaran Kategori">
-        <div class="section-header">
-          <h2 class="section-title" data-word-reveal>Total Anggaran Kategori</h2>
-          <span class="tnum" style="font-size:18px;font-weight:700;color:${overallColor};">${overallPct}%</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-fill" style="width:${overallFraction}%;background-color:${overallColor};"></div>
-        </div>
-        <div class="section-header">
-          <span class="muted-text tnum">Terpakai: ${escapeHtml(MoneyFormatter.formatRupiah(totalSpent, blur))}</span>
-          <span class="tnum" style="font-size:13px;font-weight:600;">Batas: ${escapeHtml(MoneyFormatter.formatRupiah(totalLimit, blur))}</span>
-        </div>
-      </section>
-    ` : ""}
-
-    ${expenseBreakdown.length > 0 ? `
-      <section class="card card-stack" data-motion-card aria-label="Proporsi Pengeluaran">
-        <h2 class="section-title" data-word-reveal>Proporsi Pengeluaran</h2>
-        <div class="stacked-bar">
-          ${expenseBreakdown.map((item) => `
-            <div class="stacked-seg" style="flex:${Math.max(1, item.totalAmount)} 1 0;background-color:${resolveColorTokenCss(item.colorToken)};" title="${escapeHtml(item.name)}: ${item.percentage}%"></div>
-          `).join("")}
-        </div>
-        <div class="card-stack" style="gap:8px;">
-          ${expenseBreakdown.map((item) => `
-            <div class="legend-row">
-              <div class="legend-left">
-                <span class="legend-dot" style="background-color:${resolveColorTokenCss(item.colorToken)};"></span>
-                <span style="font-weight:500;">${escapeHtml(item.name)}</span>
-              </div>
-              <span class="tnum muted-text">${item.percentage}% · ${escapeHtml(MoneyFormatter.formatRupiah(item.totalAmount, blur))}</span>
-            </div>
-          `).join("")}
-        </div>
-      </section>
-    ` : ""}
-
-    <section class="card-stack" aria-label="Batas per Kategori">
       <div class="section-header">
-        <h2 class="section-title" data-word-reveal>Batas per Kategori</h2>
-        <button type="button" class="btn btn-outline" data-action="open-budget-modal" ${expenseCategories.length === 0 ? "disabled" : ""}>
-          ${iconSvg("plus", 18)} Atur Anggaran
-        </button>
+        <h2 class="section-title" data-word-reveal>Target Tabungan</h2>
+        <button type="button" class="btn btn-outline" style="min-height:38px;padding:6px 12px;" data-action="open-goal-modal">${iconSvg("plus", 15)} Target Baru</button>
       </div>
 
-      ${budgetProgress.length === 0 ? renderEmptyState({
-        title: "Belum ada anggaran untuk siklus ini",
-        description: "Pasang batas belanja per kategori agar Anda mendapat tanda peringatan saat mendekati 80%.",
-        icon: "pie",
-        actionLabel: "Buat Anggaran Pertama",
-        actionAttr: 'data-action="open-budget-modal"',
-      }) : budgetProgress.map((item) => {
-        const barColor = item.alertLevel === BudgetAlertLevel.EXCEEDED
-          ? "var(--expense)"
-          : item.alertLevel === BudgetAlertLevel.WARNING
-            ? "var(--warning)"
-            : "var(--primary)";
-        const badgeCls = item.alertLevel === BudgetAlertLevel.EXCEEDED
-          ? "exceeded"
-          : item.alertLevel === BudgetAlertLevel.WARNING
-            ? "warning"
-            : "safe";
-        const statusText = item.alertLevel === BudgetAlertLevel.EXCEEDED
-          ? `MELEBIHI · ${item.percentage}%`
-          : item.alertLevel === BudgetAlertLevel.WARNING
-            ? `PERINGATAN · ${item.percentage}%`
-            : `AMAN · ${item.percentage}%`;
-        const fillPct = Math.min(100, Math.max(0, item.percentage));
+      ${derived.savingsGoals.length === 0 ? `
+        <div class="card state-card" data-motion-card>
+          <div style="color:var(--text-muted);">${iconSvg("savings", 30)}</div>
+          <div style="font-weight:700;">Belum ada target tabungan</div>
+          <div class="muted-text">Buat celengan tujuan seperti Dana Darurat, Laptop, atau Liburan dan pantau progresnya.</div>
+          <button type="button" class="btn btn-primary" data-action="open-goal-modal">Buat Target Pertama</button>
+        </div>
+      ` : derived.savingsGoals.map((item) => `
+        <div class="card" data-motion-card style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="color:var(--primary);display:inline-flex;">${iconSvg("savings", 20)}</span>
+            <div style="flex:1;min-width:0;">
+              <div style="font-weight:700;">${escapeHtml(item.goal.title)}</div>
+              <div class="muted-text tnum" style="font-size:12px;">Terkumpul ${item.percentage}% · Sisa ${escapeHtml(MoneyFormatter.formatRupiah(item.remainingAmount, blur))}</div>
+            </div>
+            <button type="button" class="link-btn" style="color:var(--primary);" data-action="open-topup-goal" data-id="${escapeHtml(item.goal.id)}">+ Tabung</button>
+            <button type="button" class="icon-btn" data-action="delete-goal" data-id="${escapeHtml(item.goal.id)}" aria-label="Hapus target">${iconSvg("trash", 17)}</button>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width:${item.percentage}%;"></div></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;">
+            <span class="tnum" style="color:var(--primary);font-weight:600;">${escapeHtml(MoneyFormatter.formatRupiah(item.goal.currentAmount, blur))}</span>
+            <span class="muted-text tnum">Target ${escapeHtml(MoneyFormatter.formatRupiah(item.goal.targetAmount, blur))}</span>
+          </div>
+        </div>
+      `).join("")}
 
+      ${derived.expenseBreakdown.length > 0 ? `
+        <div class="card" data-motion-card>
+          <h3 class="section-title" data-word-reveal>Proporsi Pengeluaran</h3>
+          <div class="stacked-bar">
+            ${derived.expenseBreakdown.map((item) => `<div style="flex:${Math.max(2, item.percentage)};background:${resolveColorTokenCss(item.colorToken)};"></div>`).join("")}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${derived.expenseBreakdown.map((item) => `
+              <div style="display:flex;align-items:center;gap:8px;font-size:13.5px;">
+                <span style="width:10px;height:10px;border-radius:3px;background:${resolveColorTokenCss(item.colorToken)};flex-shrink:0;"></span>
+                <span style="flex:1;">${escapeHtml(item.name)}</span>
+                <span class="muted-text tnum">${item.percentage}%</span>
+                <span class="tnum" style="font-weight:700;">${escapeHtml(MoneyFormatter.formatRupiah(item.totalAmount, blur))}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : ""}
+
+      <div class="section-header">
+        <h2 class="section-title" data-word-reveal>Anggaran per Kategori</h2>
+        <button type="button" class="btn btn-outline" style="min-height:38px;padding:6px 12px;" data-action="open-budget-modal">${iconSvg("plus", 15)} Atur Batas</button>
+      </div>
+
+      ${derived.budgetProgress.length === 0 ? `
+        <div class="card state-card" data-motion-card>
+          <div style="color:var(--text-muted);">${iconSvg("pie", 30)}</div>
+          <div style="font-weight:700;">Belum ada anggaran untuk siklus ini</div>
+          <div class="muted-text">Pasang batas belanja per kategori agar mendapat peringatan saat mendekati 80%.</div>
+          <button type="button" class="btn btn-primary" data-action="open-budget-modal">Buat Anggaran Pertama</button>
+        </div>
+      ` : derived.budgetProgress.map((item) => {
+        const fillCls = item.alertLevel === BudgetAlertLevel.EXCEEDED ? "exceeded" : item.alertLevel === BudgetAlertLevel.WARNING ? "warning" : "";
+        const statusText = item.alertLevel === BudgetAlertLevel.EXCEEDED ? `MELEBIHI · ${item.percentage}%` : item.alertLevel === BudgetAlertLevel.WARNING ? `PERINGATAN · ${item.percentage}%` : `AMAN · ${item.percentage}%`;
         return `
-          <div class="card card-stack" data-motion-card style="gap:10px;border-color:${item.alertLevel === BudgetAlertLevel.EXCEEDED ? "var(--expense)" : "var(--glass-border)"};">
-            <div class="settings-row">
-              <button type="button" class="budget-edit-btn" data-action="edit-budget" data-category-id="${escapeHtml(item.category.id)}" data-limit="${item.budget.limitAmount}">
-                <span style="color:${barColor};display:inline-flex;">${iconSvg(item.category.iconKey, 20)}</span>
-                <span>
-                  <span style="display:block;font-weight:700;">${escapeHtml(item.category.name)}</span>
-                  <span class="status-badge ${badgeCls}">${escapeHtml(statusText)}</span>
-                </span>
-              </button>
-              <button type="button" class="icon-btn" data-action="delete-budget" data-id="${escapeHtml(item.budget.id)}" aria-label="Hapus anggaran ${escapeHtml(item.category.name)}">
-                ${iconSvg("trash", 18)}
-              </button>
+          <div class="card" data-motion-card style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;align-items:center;gap:10px;cursor:pointer;" data-action="edit-budget" data-category-id="${escapeHtml(item.category.id)}" data-limit="${item.budget.limitAmount}">
+              <span style="color:var(--primary);display:inline-flex;">${iconSvg(item.category.iconKey, 20)}</span>
+              <div style="flex:1;min-width:0;">
+                <div style="font-weight:700;">${escapeHtml(item.category.name)}</div>
+                <div class="tnum" style="font-size:12px;font-weight:600;color:${fillCls === "exceeded" ? "var(--expense)" : fillCls === "warning" ? "var(--warning)" : "var(--primary)"};">${statusText}</div>
+              </div>
+              <button type="button" class="icon-btn" data-action="delete-budget" data-id="${escapeHtml(item.budget.id)}" aria-label="Hapus anggaran">${iconSvg("trash", 17)}</button>
             </div>
-            <div class="progress-track">
-              <div class="progress-fill" style="width:${fillPct}%;background-color:${barColor};"></div>
-            </div>
-            <div class="section-header">
-              <span class="muted-text tnum">Terpakai: ${escapeHtml(MoneyFormatter.formatRupiah(item.spentAmount, blur))}</span>
-              <span class="tnum" style="font-size:12px;font-weight:600;">
-                ${item.remainingAmount >= 0
-                  ? `Sisa ${escapeHtml(MoneyFormatter.formatRupiah(item.remainingAmount, blur))}`
-                  : `Lebih ${escapeHtml(MoneyFormatter.formatRupiah(Math.abs(item.remainingAmount), blur))}`}
-              </span>
+            <div class="progress-track"><div class="progress-fill ${fillCls}" style="width:${Math.min(100, item.percentage)}%;"></div></div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;">
+              <span class="muted-text tnum">${escapeHtml(MoneyFormatter.formatRupiah(item.spentAmount, blur))} / ${escapeHtml(MoneyFormatter.formatRupiah(item.budget.limitAmount, blur))}</span>
+              <span class="tnum" style="font-weight:600;color:${item.remainingAmount >= 0 ? "var(--text-primary)" : "var(--expense)"};">${item.remainingAmount >= 0 ? `Sisa ${escapeHtml(MoneyFormatter.formatRupiah(item.remainingAmount, blur))}` : `Lebih ${escapeHtml(MoneyFormatter.formatRupiah(-item.remainingAmount, blur))}`}</span>
             </div>
           </div>
         `;
       }).join("")}
-    </section>
+    `;
+  } else {
+    // Riwayat -> Jadwal (matches Screenshot 2's grouped cards + `Semua | Tepat waktu | Terlambat`!)
+    const q = String(ui.historySearch || "").trim().toLowerCase();
+    const statusFilter = ui.scheduleStatusFilter || "ALL";
+    const list = derived.schedules
+      .slice()
+      .sort((a, b) => (b.dateEpochDay - a.dateEpochDay) || (b.startMinute - a.startMinute))
+      .filter((s) => {
+        if (statusFilter === "ON_TIME") return s.status === ScheduleStatus.ON_TIME || s.status === ScheduleStatus.DONE;
+        if (statusFilter === "LATE") return s.status === ScheduleStatus.LATE;
+        return true;
+      })
+      .filter((s) => !q || `${s.title} ${s.location} ${s.note}`.toLowerCase().includes(q));
+
+    const byMonth = new Map();
+    for (const s of list) {
+      const mKey = s.dateKey.slice(0, 7);
+      if (!byMonth.has(mKey)) {
+        const [yy, mm] = mKey.split("-").map(Number);
+        byMonth.set(mKey, { title: DateFormatter.formatMonthTitle(yy, mm), items: [] });
+      }
+      byMonth.get(mKey).items.push(s);
+    }
+
+    segmentBody = `
+      <div class="search-wrap">
+        <span class="search-icon">${iconSvg("search", 18)}</span>
+        <input id="history-search-input" type="search" class="search-input" placeholder="Cari jadwal, lokasi, atau catatan" value="${escapeHtml(ui.historySearch)}" />
+      </div>
+      <div class="glass-segmented">
+        ${[["ALL", "Semua"], ["ON_TIME", "Tepat waktu"], ["LATE", "Terlambat"]].map(([k, lbl]) => `
+          <button type="button" class="glass-seg-btn ${statusFilter === k ? "active" : ""}" data-action="filter-sched-status" data-status="${k}">${lbl}</button>
+        `).join("")}
+      </div>
+      <div class="muted-text" style="text-align:center;">${list.length} dari ${derived.schedules.length} jadwal · ${derived.scheduleStats.lateCount} terlambat</div>
+      ${list.length === 0 ? `
+        <div class="card state-card" data-motion-card>
+          <div style="color:var(--text-muted);">${iconSvg("calendar", 30)}</div>
+          <div style="font-weight:700;">Belum ada riwayat jadwal</div>
+          <div class="muted-text">Jadwal kerja, rapat, dan pengingat tagihan Anda akan terekam rapi per bulan di sini.</div>
+          <button type="button" class="btn btn-primary" data-action="open-schedule-modal">Tambah Jadwal</button>
+        </div>
+      ` : Array.from(byMonth.values()).map((grp) => `
+        <div class="settings-group-label">${escapeHtml(grp.title)} · ${grp.items.length} sesi</div>
+        <div class="card grouped-card" data-motion-card>
+          ${grp.items.map((s) => {
+            const b = DateFormatter.formatDayBadgeFromKey(s.dateKey);
+            const pill = s.status === ScheduleStatus.ON_TIME || s.status === ScheduleStatus.DONE
+              ? { label: "Tepat", cls: "ontime" }
+              : s.status === ScheduleStatus.LATE
+                ? { label: "Terlambat", cls: "late" }
+                : { label: "Terjadwal", cls: "upcoming" };
+            const sub = s.completedAt ? `Selesai ${DateFormatter.formatTime(s.completedAt)}` : ScheduleCalculator.formatTimeRange(s.startMinute, s.endMinute);
+            return `
+              <button type="button" class="profile-row" data-action="edit-schedule" data-id="${escapeHtml(s.id)}">
+                <span class="date-badge-box">
+                  <span class="date-badge-dow">${escapeHtml(b.dow)}</span>
+                  <span class="date-badge-num tnum">${escapeHtml(b.day)}</span>
+                </span>
+                <span class="profile-row-body">
+                  <div class="profile-row-title">${escapeHtml(s.title)}</div>
+                  <div class="profile-row-sub">${escapeHtml(sub)}${s.location ? ` · ${escapeHtml(s.location)}` : ""}</div>
+                </span>
+                <span class="status-badge-pill ${pill.cls}">${pill.label}</span>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      `).join("")}
+    `;
+  }
+
+  return `
+    <div class="screen-top-actions">
+      <button type="button" class="glass-circle-btn" data-action="set-riwayat-seg" data-seg="ANGGARAN" aria-label="Buka Anggaran & Statistik">
+        ${iconSvg("trending", 20)}
+      </button>
+      <button type="button" class="glass-circle-btn" data-action="export-csv" aria-label="Export CSV">
+        ${iconSvg("download", 20)}
+      </button>
+    </div>
+
+    <div>
+      <p class="screen-eyebrow">${escapeHtml(derived.activeCycle.label)}</p>
+      <h1 class="screen-title" data-word-reveal>Riwayat</h1>
+    </div>
+
+    <div class="glass-segmented" role="tablist">
+      ${[["TRANSAKSI", "Transaksi"], ["ANGGARAN", "Anggaran"], ["JADWAL", "Jadwal"]].map(([k, lbl]) => `
+        <button type="button" class="glass-seg-btn ${seg === k ? "active" : ""}" role="tab" aria-selected="${seg === k}" data-action="set-riwayat-seg" data-seg="${k}">${lbl}</button>
+      `).join("")}
+    </div>
+
+    ${segmentBody}
   `;
 }
 
-export function renderPengaturan(derived, ui) {
-  const { preferences, walletsWithBalance, quickPresets, categories } = derived;
-  const customCats = categories.filter((c) => !c.isDefault);
-  const hasPin = Boolean(preferences.pinHash);
+export function renderProfil(derived, ui) {
+  const prefs = derived.preferences;
+  const activeWalletsCount = derived.walletsWithBalance.filter((w) => !w.wallet.isArchived).length;
+  const isDarkSelected = prefs.themeMode === ThemeMode.DARK;
+  const isSystemSelected = prefs.themeMode === ThemeMode.SYSTEM;
 
   return `
-    <section class="card card-stack" data-motion-card aria-label="Tampilan dan Siklus Gajian">
-      <h2 class="section-title" data-word-reveal>Tampilan & Siklus Gajian</h2>
-      <div class="field-group">
-        <span class="muted-text">Tema Aplikasi</span>
-        <div class="segmented" role="group" aria-label="Tema Aplikasi">
-          <button type="button" class="segmented-btn ${preferences.themeMode === ThemeMode.SYSTEM ? "active" : ""}" data-action="set-theme" data-mode="${ThemeMode.SYSTEM}">Sistem</button>
-          <button type="button" class="segmented-btn ${preferences.themeMode === ThemeMode.LIGHT ? "active" : ""}" data-action="set-theme" data-mode="${ThemeMode.LIGHT}">Terang</button>
-          <button type="button" class="segmented-btn ${preferences.themeMode === ThemeMode.DARK ? "active" : ""}" data-action="set-theme" data-mode="${ThemeMode.DARK}">Gelap</button>
+    <div class="screen-top-actions">
+      <button type="button" class="glass-circle-btn" data-action="open-profile-modal" aria-label="Ubah profil lokal">
+        ${iconSvg("edit", 19)}
+      </button>
+    </div>
+
+    <section class="profile-id-card" data-motion-card data-action="open-profile-modal" role="button" tabindex="0">
+      <img src="./icons/mascot-avatar.png" alt="" class="profile-watermark" aria-hidden="true" />
+      <div class="profile-id-top">
+        <span class="icon-tile" style="background:rgba(255,255,255,0.16);">${iconSvg("wallet", 18)}</span>
+        <div>
+          <div style="font-weight:800;font-size:15px;">SakuKu</div>
+          <div style="font-size:12px;color:rgba(255,255,255,0.78);">Asisten keuangan &amp; jadwal lokal</div>
         </div>
       </div>
-      <hr class="divider" style="margin:4px 0;" />
-      <div class="settings-row">
-        <div class="settings-row-main">
-          <div class="settings-row-title">Tanggal Mulai Siklus Gajian</div>
-          <div class="settings-row-sub">Aktif: setiap tanggal ${preferences.paydayStartDay}</div>
+      <div class="profile-id-main">
+        <img src="./icons/mascot-avatar.png" alt="Maskot Kuku" class="profile-avatar-lg" />
+        <div style="min-width:0;">
+          <h1 class="profile-name" data-word-reveal>${escapeHtml(prefs.displayName)}</h1>
+          <p class="profile-role">${escapeHtml(prefs.profileRole)}</p>
         </div>
-        <button type="button" class="btn btn-outline" data-action="open-payday-modal">Ubah</button>
+      </div>
+      <div class="profile-pills">
+        <span class="profile-pill">v2.0.0 Lokal</span>
+        <span class="profile-pill">${activeWalletsCount} dompet</span>
+        <span class="profile-pill">Siklus Tgl ${prefs.paydayStartDay}</span>
+        <span class="profile-pill">${derived.schedules.length} jadwal</span>
       </div>
     </section>
 
-    <section class="card card-stack" data-motion-card aria-label="Keamanan Lokal">
-      <h2 class="section-title" data-word-reveal>Keamanan Lokal</h2>
-      <div class="settings-row">
-        <div class="settings-row-main">
-          <div class="settings-row-title">Kunci PIN Aplikasi</div>
-          <div class="settings-row-sub">${hasPin ? "PIN lokal aktif saat SakuKu dibuka" : "Pasang PIN 4-6 digit untuk mengunci akses di browser"}</div>
-        </div>
-        <div style="display:flex;gap:8px;">
-          ${hasPin ? `<button type="button" class="btn btn-outline" data-action="disable-pin">Nonaktifkan</button>` : ""}
-          <button type="button" class="btn btn-outline" data-action="open-pin-modal">${hasPin ? "Ubah PIN" : "Pasang PIN"}</button>
-        </div>
-      </div>
-    </section>
+    <div class="card grouped-card" data-motion-card>
+      <button type="button" class="profile-row" data-action="open-stats">
+        <span class="icon-tile purple">${iconSvg("trending", 19)}</span>
+        <span class="profile-row-body">
+          <div class="profile-row-title">Statistik &amp; Anggaran saya</div>
+          <div class="profile-row-sub">Arus kas, batas anggaran kategori, dan target tabungan</div>
+        </span>
+        <span style="color:var(--text-muted);">${iconSvg("chevronright", 18)}</span>
+      </button>
+    </div>
 
-    <section class="card card-stack" data-motion-card aria-label="Dompet dan Rekening">
-      <div class="section-header">
-        <h2 class="section-title" data-word-reveal>Dompet & Rekening</h2>
-        <button type="button" class="btn btn-text" data-action="open-wallet-modal">${iconSvg("plus", 18)} Tambah</button>
-      </div>
-      ${walletsWithBalance.map(({ wallet, currentBalance }) => `
-        <div class="settings-row">
-          <span style="color:${wallet.isArchived ? "var(--text-muted)" : "var(--primary)"};display:inline-flex;">${iconSvg(wallet.iconKey, 20)}</span>
-          <div class="settings-row-main">
-            <div class="settings-row-title" style="color:${wallet.isArchived ? "var(--text-muted)" : "var(--text-primary)"};">
-              ${escapeHtml(wallet.isArchived ? `${wallet.name} (Arsip)` : wallet.name)}
-            </div>
-            <div class="settings-row-sub tnum">${escapeHtml(MoneyFormatter.formatRupiah(currentBalance, preferences.privacyBlurEnabled))}</div>
+    <div>
+      <div class="settings-group-label">Dynamic Island &amp; Pengingat</div>
+      <div class="card grouped-card" data-motion-card>
+        <div class="profile-row static">
+          <span class="icon-tile emerald">${iconSvg("bell", 18)}</span>
+          <div class="profile-row-body">
+            <div class="profile-row-title">Notifikasi Dynamic Island</div>
+            <div class="profile-row-sub">Live pill pengingat di layar &amp; Web Notification lokal</div>
           </div>
-          <button type="button" class="icon-btn" data-action="edit-wallet" data-id="${escapeHtml(wallet.id)}" aria-label="Ubah ${escapeHtml(wallet.name)}">${iconSvg("edit", 18)}</button>
-          <button type="button" class="icon-btn" data-action="toggle-archive-wallet" data-id="${escapeHtml(wallet.id)}" aria-label="${wallet.isArchived ? "Aktifkan" : "Arsipkan"} ${escapeHtml(wallet.name)}">${iconSvg(wallet.isArchived ? "unarchive" : "archive", 18)}</button>
+          <button type="button" class="toggle-switch ${prefs.dynamicIslandEnabled ? "on" : ""}" data-action="toggle-dynamic-island" role="switch" aria-checked="${prefs.dynamicIslandEnabled}" aria-label="Aktifkan Dynamic Island"></button>
         </div>
-      `).join("")}
-    </section>
-
-    <section class="card card-stack" data-motion-card aria-label="Template Catat Cepat">
-      <div class="section-header">
-        <h2 class="section-title" data-word-reveal>Template Catat Cepat</h2>
-        <button type="button" class="btn btn-text" data-action="open-preset-modal">${iconSvg("plus", 18)} Tambah</button>
+        <button type="button" class="profile-row" data-action="trigger-island-test">
+          <span class="icon-tile blue">${iconSvg("bolt", 18)}</span>
+          <span class="profile-row-body">
+            <div class="profile-row-title">Tes Dynamic Island sekarang</div>
+            <div class="profile-row-sub">Tampilkan live pill countdown di atas layar &amp; uji notifikasi</div>
+          </span>
+          <span style="color:var(--text-muted);">${iconSvg("chevronright", 18)}</span>
+        </button>
       </div>
-      ${quickPresets.length === 0 ? `
-        <p class="muted-text" style="margin:0;">Belum ada template cepat. Tambahkan pengeluaran rutin seperti kopi atau parkir.</p>
-      ` : quickPresets.map((p) => `
-        <div class="settings-row">
-          <div class="settings-row-main">
-            <div class="settings-row-title">${escapeHtml(p.title)}</div>
-            <div class="settings-row-sub tnum">${escapeHtml(MoneyFormatter.formatRupiah(p.amount))}</div>
+    </div>
+
+    <div>
+      <div class="settings-group-label">Akun &amp; Keuangan</div>
+      <div class="card grouped-card" data-motion-card>
+        <button type="button" class="profile-row" data-action="open-profile-modal">
+          <span class="icon-tile blue">${iconSvg("user", 18)}</span>
+          <span class="profile-row-body">
+            <div class="profile-row-title">Ubah profil lokal</div>
+            <div class="profile-row-sub">${escapeHtml(prefs.displayName)} · ${escapeHtml(prefs.profileRole)}</div>
+          </span>
+          <span style="color:var(--text-muted);">${iconSvg("chevronright", 18)}</span>
+        </button>
+
+        <button type="button" class="profile-row" data-action="open-payday-modal">
+          <span class="icon-tile cyan">${iconSvg("calendar", 18)}</span>
+          <span class="profile-row-body">
+            <div class="profile-row-title">Tanggal mulai siklus gajian</div>
+            <div class="profile-row-sub">Aktif setiap tanggal ${prefs.paydayStartDay}</div>
+          </span>
+          <span style="color:var(--text-muted);">${iconSvg("chevronright", 18)}</span>
+        </button>
+
+        <button type="button" class="profile-row" data-action="toggle-profil-section" data-section="wallets">
+          <span class="icon-tile emerald">${iconSvg("wallet", 18)}</span>
+          <span class="profile-row-body">
+            <div class="profile-row-title">Dompet &amp; Rekening</div>
+            <div class="profile-row-sub">${derived.walletsWithBalance.length} dompet tersimpan</div>
+          </span>
+          <span style="color:var(--text-muted);">${iconSvg(ui.openProfilSection === "wallets" ? "chevronup" : "chevronright", 18)}</span>
+        </button>
+        ${ui.openProfilSection === "wallets" ? `
+          <div style="padding:10px 16px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+            ${derived.walletsWithBalance.map((item) => `
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span style="color:var(--primary);display:inline-flex;">${iconSvg(item.wallet.iconKey, 18)}</span>
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:14px;font-weight:600;">${escapeHtml(item.wallet.isArchived ? `${item.wallet.name} (Arsip)` : item.wallet.name)}</div>
+                  <div class="muted-text tnum" style="font-size:12px;">${escapeHtml(MoneyFormatter.formatRupiah(item.currentBalance, prefs.privacyBlurEnabled))}</div>
+                </div>
+                <button type="button" class="icon-btn" data-action="edit-wallet" data-id="${escapeHtml(item.wallet.id)}" aria-label="Ubah dompet">${iconSvg("edit", 16)}</button>
+                <button type="button" class="icon-btn" data-action="toggle-archive-wallet" data-id="${escapeHtml(item.wallet.id)}" aria-label="Arsipkan dompet">${iconSvg(item.wallet.isArchived ? "unarchive" : "archive", 16)}</button>
+              </div>
+            `).join("")}
+            <button type="button" class="btn btn-outline btn-block" data-action="open-wallet-modal">${iconSvg("plus", 16)} Tambah Dompet</button>
           </div>
-          <button type="button" class="icon-btn" data-action="delete-preset" data-id="${escapeHtml(p.id)}" aria-label="Hapus template ${escapeHtml(p.title)}">${iconSvg("trash", 18)}</button>
-        </div>
-      `).join("")}
-    </section>
+        ` : ""}
 
-    <section class="card card-stack" data-motion-card aria-label="Kategori Kustom">
-      <div class="section-header">
-        <h2 class="section-title" data-word-reveal>Kategori Kustom</h2>
-        <button type="button" class="btn btn-text" data-action="open-category-modal">${iconSvg("plus", 18)} Tambah</button>
-      </div>
-      ${customCats.length === 0 ? `
-        <p class="muted-text" style="margin:0;">${categories.length} kategori bawaan aktif. Anda bisa menambah kategori tambahan sesuai kebutuhan.</p>
-      ` : customCats.map((cat) => `
-        <div class="settings-row">
-          <span style="color:var(--primary);display:inline-flex;">${iconSvg(cat.iconKey, 18)}</span>
-          <div class="settings-row-main">
-            <div class="settings-row-title">${escapeHtml(cat.name)} (${cat.type === TransactionType.EXPENSE ? "Keluar" : "Masuk"})</div>
+        <button type="button" class="profile-row" data-action="toggle-profil-section" data-section="presets">
+          <span class="icon-tile amber">${iconSvg("bolt", 18)}</span>
+          <span class="profile-row-body">
+            <div class="profile-row-title">Template Catat Cepat</div>
+            <div class="profile-row-sub">${derived.quickPresets.length} template aktif</div>
+          </span>
+          <span style="color:var(--text-muted);">${iconSvg(ui.openProfilSection === "presets" ? "chevronup" : "chevronright", 18)}</span>
+        </button>
+        ${ui.openProfilSection === "presets" ? `
+          <div style="padding:10px 16px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+            ${derived.quickPresets.map((p) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div>
+                  <div style="font-size:14px;font-weight:600;">${escapeHtml(p.title)}</div>
+                  <div class="muted-text tnum" style="font-size:12px;">${escapeHtml(MoneyFormatter.formatRupiah(p.amount))}</div>
+                </div>
+                <button type="button" class="icon-btn" data-action="delete-preset" data-id="${escapeHtml(p.id)}" aria-label="Hapus template">${iconSvg("trash", 16)}</button>
+              </div>
+            `).join("")}
+            <button type="button" class="btn btn-outline btn-block" data-action="open-preset-modal">${iconSvg("plus", 16)} Tambah Template</button>
           </div>
-          <button type="button" class="icon-btn" data-action="delete-category" data-id="${escapeHtml(cat.id)}" aria-label="Hapus kategori ${escapeHtml(cat.name)}">${iconSvg("trash", 18)}</button>
-        </div>
-      `).join("")}
-    </section>
+        ` : ""}
 
-    <section class="card card-stack" data-motion-card aria-label="Backup dan Export Data">
-      <h2 class="section-title" data-word-reveal>Backup & Export Data</h2>
-      <p class="muted-text" style="margin:0;">Semua data tersimpan lokal di browser/perangkat Anda (IndexedDB). Format JSON kompatibel penuh dengan SakuKu Android.</p>
-      <div class="btn-grid-2">
-        <button type="button" class="btn btn-outline" data-action="export-csv">${iconSvg("download", 18)} Export CSV</button>
-        <button type="button" class="btn btn-primary" data-action="export-json">${iconSvg("download", 18)} Backup JSON</button>
+        <button type="button" class="profile-row" data-action="toggle-profil-section" data-section="categories">
+          <span class="icon-tile purple">${iconSvg("other", 18)}</span>
+          <span class="profile-row-body">
+            <div class="profile-row-title">Kategori Kustom</div>
+            <div class="profile-row-sub">${derived.categories.length} total kategori</div>
+          </span>
+          <span style="color:var(--text-muted);">${iconSvg(ui.openProfilSection === "categories" ? "chevronup" : "chevronright", 18)}</span>
+        </button>
+        ${ui.openProfilSection === "categories" ? `
+          <div style="padding:10px 16px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+            ${derived.categories.filter((c) => !c.isDefault).map((c) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-size:14px;">${escapeHtml(c.name)} (${c.type === "EXPENSE" ? "Keluar" : "Masuk"})</span>
+                <button type="button" class="icon-btn" data-action="delete-category" data-id="${escapeHtml(c.id)}" aria-label="Hapus kategori">${iconSvg("trash", 16)}</button>
+              </div>
+            `).join("") || `<div class="muted-text">Belum ada kategori kustom.</div>`}
+            <button type="button" class="btn btn-outline btn-block" data-action="open-category-modal">${iconSvg("plus", 16)} Tambah Kategori</button>
+          </div>
+        ` : ""}
       </div>
-      <button type="button" class="btn btn-outline btn-full" data-action="trigger-import-json">${iconSvg("upload", 18)} Restore dari Backup JSON</button>
-      <input id="import-json-file" type="file" accept="application/json,.json" class="sr-only" />
-    </section>
+    </div>
 
-    <section class="card card-stack" data-motion-card aria-label="Pasang di iPhone dan macOS">
-      <h2 class="section-title" data-word-reveal>Pasang sebagai Aplikasi (iOS & macOS)</h2>
-      <ul class="muted-text" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
-        <li><strong>iPhone / iPad (Safari):</strong> Tap ikon <strong>Bagikan</strong>, lalu pilih <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.</li>
-        <li><strong>macOS (Safari):</strong> Buka menu <strong>File &gt; Add to Dock</strong> untuk membuka SakuKu seperti aplikasi desktop mandiri.</li>
-        <li><strong>Chrome / Edge (Desktop):</strong> Klik ikon instalasi di bilah alamat atau tombol Pasang di bawah saat tersedia.</li>
-      </ul>
-      ${ui.deferredInstallPrompt ? `
-        <button type="button" class="btn btn-primary btn-full" data-action="install-pwa">${iconSvg("share", 18)} Pasang SakuKu ke Perangkat</button>
-      ` : ""}
-    </section>
+    <div>
+      <div class="settings-group-label">Tampilan</div>
+      <div class="card grouped-card" data-motion-card>
+        <div class="profile-row static">
+          <span class="icon-tile indigo">${iconSvg("moon", 18)}</span>
+          <div class="profile-row-body">
+            <div class="profile-row-title">Mode gelap</div>
+            <div class="profile-row-sub">${isDarkSelected ? "Selalu gelap" : "Tampilan terang Liquid Glass"}</div>
+          </div>
+          <button type="button" class="toggle-switch ${isDarkSelected ? "on" : ""}" data-action="set-theme" data-mode="${isDarkSelected ? ThemeMode.LIGHT : ThemeMode.DARK}" role="switch" aria-checked="${isDarkSelected}" aria-label="Mode gelap"></button>
+        </div>
+        <div class="profile-row static">
+          <span class="icon-tile purple">${iconSvg("sun", 18)}</span>
+          <div class="profile-row-body">
+            <div class="profile-row-title">Ikuti tema sistem</div>
+            <div class="profile-row-sub">Terang dan gelap mengikuti perangkat</div>
+          </div>
+          <button type="button" class="toggle-switch ${isSystemSelected ? "on" : ""}" data-action="set-theme" data-mode="${isSystemSelected ? ThemeMode.DARK : ThemeMode.SYSTEM}" role="switch" aria-checked="${isSystemSelected}" aria-label="Ikuti tema sistem"></button>
+        </div>
+        <div class="profile-row static">
+          <span class="icon-tile slate">${iconSvg("eyeoff", 18)}</span>
+          <div class="profile-row-body">
+            <div class="profile-row-title">Samarkan nominal saldo</div>
+            <div class="profile-row-sub">Sembunyikan angka Rupiah saat di tempat umum</div>
+          </div>
+          <button type="button" class="toggle-switch ${prefs.privacyBlurEnabled ? "on" : ""}" data-action="toggle-blur" role="switch" aria-checked="${prefs.privacyBlurEnabled}" aria-label="Samarkan saldo"></button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="settings-group-label">Keamanan &amp; Data Lokal</div>
+      <div class="card grouped-card" data-motion-card>
+        <div class="profile-row static">
+          <span class="icon-tile emerald">${iconSvg("lock", 18)}</span>
+          <div class="profile-row-body">
+            <div class="profile-row-title">Kunci PIN Lokal</div>
+            <div class="profile-row-sub">${prefs.pinHash ? "PIN aktif di browser ini" : "Pasang PIN 4-6 digit untuk melindungi data"}</div>
+          </div>
+          ${prefs.pinHash
+            ? `<button type="button" class="btn btn-outline" style="min-height:36px;padding:6px 12px;" data-action="disable-pin">Nonaktifkan</button>`
+            : `<button type="button" class="btn btn-outline" style="min-height:36px;padding:6px 12px;" data-action="open-pin-modal">Pasang PIN</button>`
+          }
+        </div>
+        <div style="padding:14px 16px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:10px;">
+          <div class="muted-text">Semua data tersimpan lokal di IndexedDB. File backup JSON v2 kompatibel penuh dengan SakuKu Android v2.0.0.</div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" data-action="export-csv">${iconSvg("download", 16)} Export CSV</button>
+            <button type="button" class="btn btn-primary" data-action="export-json">${iconSvg("download", 16)} Backup JSON</button>
+          </div>
+          <button type="button" class="btn btn-outline btn-block" data-action="trigger-import-json">${iconSvg("upload", 16)} Restore dari Backup JSON</button>
+          <input type="file" id="import-json-file" accept="application/json,.json" hidden />
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderLockScreen(errorText) {
+  return `
+    <div class="lock-screen">
+      <form class="card lock-card" id="unlock-pin-form" data-motion-card>
+        <img src="./icons/mascot-avatar.png" alt="SakuKu" style="width:72px;height:72px;border-radius:50%;border:2px solid var(--primary);" />
+        <h1 style="margin:0;font-size:22px;" data-word-reveal>SakuKu Terkunci</h1>
+        <p class="muted-text" style="margin:0;">Masukkan PIN lokal Anda untuk mengakses catatan keuangan dan jadwal.</p>
+        <input id="unlock-pin-input" type="password" inputmode="numeric" maxlength="6" class="field-input" placeholder="Masukkan PIN" style="text-align:center;font-size:20px;letter-spacing:6px;" required />
+        ${errorText ? `<div class="field-error">${escapeHtml(errorText)}</div>` : ""}
+        <button type="submit" class="btn btn-primary btn-block">Buka SakuKu</button>
+      </form>
+    </div>
   `;
 }
 
@@ -560,111 +1011,246 @@ export function renderModal(modal, derived) {
 
   if (modal.kind === "TX") {
     const f = modal.form;
-    const isEdit = Boolean(f.existingId);
     const activeWallets = derived.walletsWithBalance.filter((w) => !w.wallet.isArchived).map((w) => w.wallet);
-    const categories = derived.categories.filter((c) => c.type === f.type);
-    const parsedPreview = MoneyFormatter.parsePositiveRupiahInput(f.amountDigits);
+    const matchingCats = derived.categories.filter((c) => c.type === f.type);
+    const parsedAmt = MoneyFormatter.parsePositiveRupiahInput(f.amountDigits);
 
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="sheet-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="tx-modal-title">
-          <div class="modal-header">
-            <h2 id="tx-modal-title" class="modal-title" data-word-reveal>${isEdit ? "Ubah Transaksi" : "Catat Transaksi"}</h2>
+        <form class="sheet-panel" id="tx-form">
+          <div class="modal-head">
+            <h2 class="modal-title" data-word-reveal>${f.existingId ? "Ubah Transaksi" : "Catat Transaksi"}</h2>
             <div style="display:flex;gap:4px;">
-              ${isEdit ? `<button type="button" class="icon-btn" data-action="ask-delete-tx" style="color:var(--expense);" aria-label="Hapus transaksi">${iconSvg("trash", 20)}</button>` : ""}
+              ${f.existingId ? `<button type="button" class="icon-btn" style="color:var(--expense);" data-action="ask-delete-tx" aria-label="Hapus transaksi">${iconSvg("trash", 19)}</button>` : ""}
               <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
             </div>
           </div>
 
-          <div class="segmented" role="group" aria-label="Tipe transaksi">
-            <button type="button" class="segmented-btn ${f.type === TransactionType.EXPENSE ? "active" : ""}" data-action="tx-set-type" data-type="${TransactionType.EXPENSE}">Keluar</button>
-            <button type="button" class="segmented-btn ${f.type === TransactionType.INCOME ? "active" : ""}" data-action="tx-set-type" data-type="${TransactionType.INCOME}">Masuk</button>
-            <button type="button" class="segmented-btn ${f.type === TransactionType.TRANSFER ? "active" : ""}" data-action="tx-set-type" data-type="${TransactionType.TRANSFER}">Transfer</button>
+          <div class="glass-segmented">
+            ${[[TransactionType.EXPENSE, "Pengeluaran"], [TransactionType.INCOME, "Pemasukan"], [TransactionType.TRANSFER, "Transfer"]].map(([t, lbl]) => `
+              <button type="button" class="glass-seg-btn ${f.type === t ? "active" : ""}" data-action="tx-set-type" data-type="${t}">${lbl}</button>
+            `).join("")}
           </div>
 
-          ${!isEdit && derived.quickPresets.length > 0 && f.type !== TransactionType.TRANSFER ? `
-            <div class="field-group">
-              <span class="field-label muted-text">Isi Cepat dari Template</span>
-              <div class="h-scroll">
-                ${derived.quickPresets.map((p) => `
-                  <button type="button" class="chip-btn" data-action="tx-apply-preset" data-id="${escapeHtml(p.id)}">
-                    ${iconSvg("bolt", 15)} ${escapeHtml(p.title)} · ${escapeHtml(MoneyFormatter.formatRupiah(p.amount))}
-                  </button>
-                `).join("")}
-              </div>
+          <div class="field">
+            <label class="field-label" for="tx-amount-input">Nominal (Rp)</label>
+            <input id="tx-amount-input" type="text" inputmode="numeric" class="field-input tnum" placeholder="Contoh: 50000" value="${escapeHtml(f.amountDigits)}" required />
+            <div class="field-hint tnum">${parsedAmt ? escapeHtml(MoneyFormatter.formatRupiah(parsedAmt)) : ""}</div>
+            ${modal.errorField === "amount" ? `<div class="field-error">${escapeHtml(modal.errorMessage)}</div>` : ""}
+          </div>
+
+          <div class="field">
+            <span class="field-label">${f.type === TransactionType.TRANSFER ? "Dompet Asal" : "Dompet"}</span>
+            <div class="chip-row">
+              ${activeWallets.map((w) => `<button type="button" class="chip ${f.walletId === w.id ? "selected" : ""}" data-action="tx-set-wallet" data-id="${escapeHtml(w.id)}">${escapeHtml(w.name)}</button>`).join("")}
             </div>
-          ` : ""}
+          </div>
 
-          <form id="tx-form" class="card-stack">
-            <div class="field-group">
-              <label class="field-label" for="tx-amount-input">Nominal (Rp)</label>
-              <input id="tx-amount-input" type="text" inputmode="numeric" class="text-input tnum ${modal.errorField === "amount" ? "error" : ""}" placeholder="Contoh: 25000" value="${escapeHtml(f.amountDigits)}" />
-              ${modal.errorField === "amount"
-                ? `<div class="field-error" role="alert">${escapeHtml(modal.errorMessage)}</div>`
-                : (parsedPreview ? `<div class="field-hint tnum">${escapeHtml(MoneyFormatter.formatRupiah(parsedPreview))}</div>` : "")}
+          ${f.type === TransactionType.TRANSFER ? `
+            <div class="field">
+              <span class="field-label">Dompet Tujuan</span>
+              <div class="chip-row">
+                ${activeWallets.map((w) => `<button type="button" class="chip ${f.targetWalletId === w.id ? "selected" : ""}" data-action="tx-set-target-wallet" data-id="${escapeHtml(w.id)}">${escapeHtml(w.name)}</button>`).join("")}
+              </div>
+              ${modal.errorField === "targetWallet" ? `<div class="field-error">${escapeHtml(modal.errorMessage)}</div>` : ""}
             </div>
-
-            <div class="field-group">
-              <span class="field-label">${f.type === TransactionType.TRANSFER ? "Dari Dompet" : "Dompet"}</span>
-              <div class="chip-wrap">
-                ${activeWallets.map((w) => `
-                  <button type="button" class="chip-btn ${f.walletId === w.id ? "active" : ""}" data-action="tx-set-wallet" data-id="${escapeHtml(w.id)}">${escapeHtml(w.name)}</button>
-                `).join("")}
+          ` : `
+            <div class="field">
+              <span class="field-label">Kategori</span>
+              <div class="chip-row">
+                ${matchingCats.map((c) => `<button type="button" class="chip ${f.categoryId === c.id ? "selected" : ""}" data-action="tx-set-category" data-id="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>`).join("")}
               </div>
-              ${modal.errorField === "wallet" ? `<div class="field-error" role="alert">${escapeHtml(modal.errorMessage)}</div>` : ""}
+              ${modal.errorField === "category" ? `<div class="field-error">${escapeHtml(modal.errorMessage)}</div>` : ""}
             </div>
+          `}
 
-            ${f.type === TransactionType.TRANSFER ? `
-              <div class="field-group">
-                <span class="field-label">Ke Dompet Tujuan</span>
-                <div class="chip-wrap">
-                  ${activeWallets.map((w) => `
-                    <button type="button" class="chip-btn ${f.targetWalletId === w.id ? "active" : ""}" data-action="tx-set-target-wallet" data-id="${escapeHtml(w.id)}">${escapeHtml(w.name)}</button>
-                  `).join("")}
-                </div>
-                ${modal.errorField === "targetWallet" ? `<div class="field-error" role="alert">${escapeHtml(modal.errorMessage)}</div>` : ""}
-              </div>
-            ` : `
-              <div class="field-group">
-                <span class="field-label">Kategori</span>
-                <div class="chip-wrap">
-                  ${categories.map((c) => `
-                    <button type="button" class="chip-btn ${f.categoryId === c.id ? "active" : ""}" data-action="tx-set-category" data-id="${escapeHtml(c.id)}">
-                      ${iconSvg(c.iconKey, 15)} ${escapeHtml(c.name)}
-                    </button>
-                  `).join("")}
-                </div>
-                ${modal.errorField === "category" ? `<div class="field-error" role="alert">${escapeHtml(modal.errorMessage)}</div>` : ""}
-              </div>
-            `}
-
-            <div class="field-group">
+          <div class="field-row-2">
+            <div class="field">
               <label class="field-label" for="tx-date-input">Tanggal</label>
-              <input id="tx-date-input" type="date" class="text-input" value="${escapeHtml(DateFormatter.toDateInputValue(f.occurredAt))}" />
+              <input id="tx-date-input" type="date" class="field-input" value="${DateFormatter.toDateInputValue(f.occurredAt)}" />
             </div>
-
-            <div class="field-group">
-              <label class="field-label" for="tx-note-input">Catatan (opsional)</label>
-              <input id="tx-note-input" type="text" maxlength="120" class="text-input ${modal.errorField === "note" ? "error" : ""}" placeholder="Misal: Kopi pagi atau transfer bulanan" value="${escapeHtml(f.note)}" />
-              ${modal.errorField === "note" ? `<div class="field-error" role="alert">${escapeHtml(modal.errorMessage)}</div>` : ""}
+            <div class="field">
+              <label class="field-label" for="tx-note-input">Catatan</label>
+              <input id="tx-note-input" type="text" maxlength="120" class="field-input" placeholder="Opsional" value="${escapeHtml(f.note)}" />
             </div>
+          </div>
 
-            <button type="submit" class="btn btn-primary btn-full">${isEdit ? "Simpan Perubahan" : "Simpan Transaksi"}</button>
-          </form>
-        </div>
+          ${modal.errorField === "general" ? `<div class="field-error">${escapeHtml(modal.errorMessage)}</div>` : ""}
+
+          <button type="submit" class="btn btn-primary btn-block">${f.existingId ? "Perbarui Transaksi" : "Simpan Transaksi"}</button>
+        </form>
+      </div>
+    `;
+  }
+
+  if (modal.kind === "SCHEDULE") {
+    const f = modal.form;
+    return `
+      <div class="modal-backdrop" data-action="backdrop-close">
+        <form class="sheet-panel" id="schedule-form">
+          <div class="modal-head">
+            <h2 class="modal-title" data-word-reveal>${f.existingId ? "Ubah Jadwal" : "Tambah Jadwal & Pengingat"}</h2>
+            <div style="display:flex;gap:4px;">
+              ${f.existingId ? `<button type="button" class="icon-btn" style="color:var(--expense);" data-action="delete-schedule" data-id="${escapeHtml(f.existingId)}" aria-label="Hapus jadwal">${iconSvg("trash", 19)}</button>` : ""}
+              <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="sched-title-input">Nama Jadwal / Pengingat</label>
+            <input id="sched-title-input" type="text" maxlength="64" class="field-input" placeholder="Contoh: Shift Kerja Pagi / Bayar Listrik" value="${escapeHtml(f.title)}" required />
+          </div>
+
+          <div class="chip-row">
+            ${[[ScheduleCategory.WORK, "Jadwal Kerja"], [ScheduleCategory.MEETING, "Rapat"], [ScheduleCategory.BILL, "Tagihan"], [ScheduleCategory.PERSONAL, "Pribadi"]].map(([c, lbl]) => `
+              <button type="button" class="chip ${f.category === c ? "selected" : ""}" data-action="sched-set-cat" data-cat="${c}">${lbl}</button>
+            `).join("")}
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="sched-date-input">Tanggal</label>
+            <input id="sched-date-input" type="date" class="field-input" value="${escapeHtml(f.dateKey)}" required />
+          </div>
+
+          <div class="field-row-2">
+            <div class="field">
+              <label class="field-label" for="sched-start-input">Jam Mulai</label>
+              <input id="sched-start-input" type="time" class="field-input" value="${escapeHtml(f.startTime)}" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="sched-end-input">Jam Selesai</label>
+              <input id="sched-end-input" type="time" class="field-input" value="${escapeHtml(f.endTime)}" />
+            </div>
+          </div>
+
+          <div class="field-row-2">
+            <div class="field">
+              <label class="field-label" for="sched-loc-input">Lokasi (Opsional)</label>
+              <input id="sched-loc-input" type="text" maxlength="60" class="field-input" placeholder="Kantor / WFH" value="${escapeHtml(f.location)}" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="sched-amt-input">Nominal Rp (Opsional)</label>
+              <input id="sched-amt-input" type="text" inputmode="numeric" class="field-input tnum" placeholder="Honor / Tagihan" value="${escapeHtml(f.amountDigits)}" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="sched-note-input">Catatan (Opsional)</label>
+            <input id="sched-note-input" type="text" maxlength="140" class="field-input" value="${escapeHtml(f.note)}" />
+          </div>
+
+          <div class="field">
+            <span class="field-label">Pengingat Sebelum Mulai</span>
+            <div class="chip-row">
+              ${[[-1, "Mati"], [0, "Tepat waktu"], [10, "10 mnt"], [15, "15 mnt"], [30, "30 mnt"], [60, "1 jam"]].map(([m, lbl]) => `
+                <button type="button" class="chip ${f.reminderMinutesBefore === m ? "selected" : ""}" data-action="sched-set-rem" data-min="${m}">${lbl}</button>
+              `).join("")}
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <div style="font-size:14px;font-weight:700;">Tampilkan di Dynamic Island</div>
+              <div class="muted-text" style="font-size:12px;">Live countdown di bagian atas aplikasi</div>
+            </div>
+            <button type="button" class="toggle-switch ${f.dynamicIslandEnabled ? "on" : ""}" data-action="sched-toggle-island" role="switch" aria-checked="${f.dynamicIslandEnabled}"></button>
+          </div>
+
+          ${modal.error ? `<div class="field-error">${escapeHtml(modal.error)}</div>` : ""}
+
+          <button type="submit" class="btn btn-primary btn-block">${f.existingId ? "Perbarui Jadwal" : "Simpan Jadwal"}</button>
+        </form>
+      </div>
+    `;
+  }
+
+  if (modal.kind === "GOAL") {
+    const f = modal.form;
+    return `
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <form class="dialog-panel" id="goal-form">
+          <div class="modal-head">
+            <h2 class="modal-title" data-word-reveal>Target Tabungan Baru</h2>
+            <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
+          </div>
+          <div class="field">
+            <label class="field-label" for="goal-title-input">Nama Target</label>
+            <input id="goal-title-input" type="text" maxlength="40" class="field-input" placeholder="Dana Darurat / Gadget" value="${escapeHtml(f.title)}" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="goal-target-input">Target Dana (Rp)</label>
+            <input id="goal-target-input" type="text" inputmode="numeric" class="field-input tnum" placeholder="5000000" value="${escapeHtml(f.targetDigits)}" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="goal-current-input">Terkumpul Saat Ini (Rp)</label>
+            <input id="goal-current-input" type="text" inputmode="numeric" class="field-input tnum" value="${escapeHtml(f.currentDigits)}" />
+          </div>
+          ${modal.error ? `<div class="field-error">${escapeHtml(modal.error)}</div>` : ""}
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </div>
+        </form>
+      </div>
+    `;
+  }
+
+  if (modal.kind === "TOPUP_GOAL") {
+    return `
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <form class="dialog-panel" id="topup-goal-form">
+          <div class="modal-head">
+            <h2 class="modal-title">Tabung ke ${escapeHtml(modal.title)}</h2>
+            <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
+          </div>
+          <div class="field">
+            <label class="field-label" for="topup-amt-input">Nominal Tambah (Rp)</label>
+            <input id="topup-amt-input" type="text" inputmode="numeric" class="field-input tnum" placeholder="100000" value="${escapeHtml(modal.amountDigits)}" required />
+          </div>
+          ${modal.error ? `<div class="field-error">${escapeHtml(modal.error)}</div>` : ""}
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
+            <button type="submit" class="btn btn-primary">Tambah</button>
+          </div>
+        </form>
+      </div>
+    `;
+  }
+
+  if (modal.kind === "PROFILE") {
+    return `
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <form class="dialog-panel" id="profile-form">
+          <div class="modal-head">
+            <h2 class="modal-title" data-word-reveal>Ubah Profil Lokal</h2>
+            <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
+          </div>
+          <div class="field">
+            <label class="field-label" for="profile-name-input">Nama Panggilan / Lengkap</label>
+            <input id="profile-name-input" type="text" maxlength="40" class="field-input" value="${escapeHtml(modal.displayName)}" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="profile-role-input">Peran / Catatan Singkat</label>
+            <input id="profile-role-input" type="text" maxlength="48" class="field-input" value="${escapeHtml(modal.profileRole)}" />
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </div>
+        </form>
       </div>
     `;
   }
 
   if (modal.kind === "DELETE_TX_CONFIRM") {
     return `
-      <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="del-tx-title">
-          <h2 id="del-tx-title" class="modal-title" data-word-reveal>Hapus Transaksi?</h2>
-          <p class="muted-text" style="margin:0;">Saldo dompet akan otomatis disesuaikan kembali. Anda tetap bisa membatalkannya lewat tombol Urungkan.</p>
-          <div class="btn-grid-2">
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <div class="dialog-panel">
+          <h2 class="modal-title">Hapus Transaksi?</h2>
+          <p class="muted-text" style="margin:0;">Anda masih dapat mengurungkan penghapusan melalui tombol Urungkan.</p>
+          <div class="btn-row">
             <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
-            <button type="button" class="btn btn-primary" style="background-color:var(--expense);color:#FFFFFF;" data-action="confirm-delete-tx" data-id="${escapeHtml(modal.txId)}">Hapus</button>
+            <button type="button" class="btn btn-danger" data-action="confirm-delete-tx" data-id="${escapeHtml(modal.txId)}">Hapus</button>
           </div>
         </div>
       </div>
@@ -672,61 +1258,48 @@ export function renderModal(modal, derived) {
   }
 
   if (modal.kind === "BUDGET") {
-    const f = modal.form;
-    const expenseCategories = derived.categories.filter((c) => c.type === TransactionType.EXPENSE);
-    const preview = MoneyFormatter.parsePositiveRupiahInput(f.limitDigits);
+    const expenseCats = derived.categories.filter((c) => c.type === TransactionType.EXPENSE);
     return `
-      <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="budget-modal-title">
-          <div class="modal-header">
-            <h2 id="budget-modal-title" class="modal-title" data-word-reveal>Atur Anggaran Kategori</h2>
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <form class="dialog-panel" id="budget-form">
+          <div class="modal-head">
+            <h2 class="modal-title" data-word-reveal>Atur Anggaran Kategori</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
-          <p class="muted-text" style="margin:0;">Pilih kategori pengeluaran (${escapeHtml(derived.activeCycle.label)})</p>
-          <div class="chip-wrap">
-            ${expenseCategories.map((c) => `
-              <button type="button" class="chip-btn ${f.categoryId === c.id ? "active" : ""}" data-action="budget-set-category" data-id="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>
-            `).join("")}
+          <div class="chip-row">
+            ${expenseCats.map((c) => `<button type="button" class="chip ${modal.form.categoryId === c.id ? "selected" : ""}" data-action="budget-set-category" data-id="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>`).join("")}
           </div>
-          <form id="budget-form" class="card-stack">
-            <div class="field-group">
-              <label class="field-label" for="budget-limit-input">Batas Anggaran (Rp)</label>
-              <input id="budget-limit-input" type="text" inputmode="numeric" class="text-input tnum ${modal.error ? "error" : ""}" placeholder="Contoh: 1500000" value="${escapeHtml(f.limitDigits)}" />
-              ${modal.error
-                ? `<div class="field-error" role="alert">${escapeHtml(modal.error)}</div>`
-                : (preview ? `<div class="field-hint tnum">${escapeHtml(MoneyFormatter.formatRupiah(preview))}</div>` : "")}
-            </div>
-            <div class="btn-grid-2">
-              <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
-              <button type="submit" class="btn btn-primary">Simpan</button>
-            </div>
-          </form>
-        </div>
+          <div class="field">
+            <label class="field-label" for="budget-limit-input">Batas Anggaran (Rp)</label>
+            <input id="budget-limit-input" type="text" inputmode="numeric" class="field-input tnum" value="${escapeHtml(modal.form.limitDigits)}" placeholder="1500000" required />
+          </div>
+          ${modal.error ? `<div class="field-error">${escapeHtml(modal.error)}</div>` : ""}
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </div>
+        </form>
       </div>
     `;
   }
 
   if (modal.kind === "PAYDAY") {
-    const day = modal.day;
     return `
-      <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="payday-modal-title">
-          <div class="modal-header">
-            <h2 id="payday-modal-title" class="modal-title" data-word-reveal>Tanggal Mulai Siklus Gajian</h2>
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <div class="dialog-panel">
+          <div class="modal-head">
+            <h2 class="modal-title">Siklus Gajian</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
-          <p class="muted-text" style="margin:0;">Pilih tanggal awal perhitungan laporan bulanan (1 sampai 28).</p>
-          <div class="stepper-row">
-            <button type="button" class="btn btn-outline" data-action="payday-step" data-delta="-1" aria-label="Kurangi tanggal">-</button>
-            <span class="stepper-val tnum">Tanggal ${day}</span>
-            <button type="button" class="btn btn-outline" data-action="payday-step" data-delta="1" aria-label="Tambah tanggal">+</button>
+          <div style="display:flex;align-items:center;justify-content:center;gap:16px;">
+            <button type="button" class="btn btn-outline" data-action="payday-step" data-delta="-1">-</button>
+            <strong class="tnum" style="font-size:20px;">Tanggal ${modal.day}</strong>
+            <button type="button" class="btn btn-outline" data-action="payday-step" data-delta="1">+</button>
           </div>
-          <div class="chip-wrap" style="justify-content:center;">
-            ${[1, 5, 10, 25, 28].map((d) => `
-              <button type="button" class="chip-btn ${day === d ? "active" : ""}" data-action="payday-pick" data-day="${d}">Tgl ${d}</button>
-            `).join("")}
+          <div class="chip-row">
+            ${[1, 5, 10, 25, 28].map((d) => `<button type="button" class="chip ${modal.day === d ? "selected" : ""}" data-action="payday-pick" data-day="${d}">Tgl ${d}</button>`).join("")}
           </div>
-          <div class="btn-grid-2">
+          <div class="btn-row">
             <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
             <button type="button" class="btn btn-primary" data-action="save-payday">Simpan</button>
           </div>
@@ -738,36 +1311,31 @@ export function renderModal(modal, derived) {
   if (modal.kind === "WALLET") {
     const f = modal.form;
     return `
-      <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title">
-          <div class="modal-header">
-            <h2 id="wallet-modal-title" class="modal-title" data-word-reveal>${f.existingId ? "Ubah Dompet" : "Tambah Dompet"}</h2>
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <form class="dialog-panel" id="wallet-form">
+          <div class="modal-head">
+            <h2 class="modal-title">${f.existingId ? "Ubah Dompet" : "Tambah Dompet"}</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
-          <form id="wallet-form" class="card-stack">
-            <div class="field-group">
-              <label class="field-label" for="wallet-name-input">Nama Dompet</label>
-              <input id="wallet-name-input" type="text" maxlength="30" class="text-input ${modal.error ? "error" : ""}" placeholder="Contoh: BCA / GoPay" value="${escapeHtml(f.name)}" />
-            </div>
-            <div class="field-group">
-              <span class="field-label">Tipe Dompet</span>
-              <div class="chip-wrap">
-                <button type="button" class="chip-btn ${f.type === WalletType.CASH ? "active" : ""}" data-action="wallet-set-type" data-type="${WalletType.CASH}">Tunai</button>
-                <button type="button" class="chip-btn ${f.type === WalletType.BANK ? "active" : ""}" data-action="wallet-set-type" data-type="${WalletType.BANK}">Bank</button>
-                <button type="button" class="chip-btn ${f.type === WalletType.EWALLET ? "active" : ""}" data-action="wallet-set-type" data-type="${WalletType.EWALLET}">E-Wallet</button>
-              </div>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="wallet-balance-input">Saldo Awal (Rp)</label>
-              <input id="wallet-balance-input" type="text" inputmode="numeric" class="text-input tnum" value="${escapeHtml(f.initialBalanceDigits)}" />
-            </div>
-            ${modal.error ? `<div class="field-error" role="alert">${escapeHtml(modal.error)}</div>` : ""}
-            <div class="btn-grid-2">
-              <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
-              <button type="submit" class="btn btn-primary">Simpan</button>
-            </div>
-          </form>
-        </div>
+          <div class="field">
+            <label class="field-label" for="wallet-name-input">Nama Dompet</label>
+            <input id="wallet-name-input" type="text" maxlength="30" class="field-input" value="${escapeHtml(f.name)}" placeholder="BCA / GoPay" required />
+          </div>
+          <div class="chip-row">
+            ${[[WalletType.CASH, "Tunai"], [WalletType.BANK, "Bank"], [WalletType.EWALLET, "E-Wallet"]].map(([wt, lbl]) => `
+              <button type="button" class="chip ${f.type === wt ? "selected" : ""}" data-action="wallet-set-type" data-type="${wt}">${lbl}</button>
+            `).join("")}
+          </div>
+          <div class="field">
+            <label class="field-label" for="wallet-balance-input">Saldo Awal (Rp)</label>
+            <input id="wallet-balance-input" type="text" inputmode="numeric" class="field-input tnum" value="${escapeHtml(f.initialBalanceDigits)}" />
+          </div>
+          ${modal.error ? `<div class="field-error">${escapeHtml(modal.error)}</div>` : ""}
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </div>
+        </form>
       </div>
     `;
   }
@@ -775,123 +1343,93 @@ export function renderModal(modal, derived) {
   if (modal.kind === "CATEGORY") {
     const f = modal.form;
     return `
-      <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="cat-modal-title">
-          <div class="modal-header">
-            <h2 id="cat-modal-title" class="modal-title" data-word-reveal>Tambah Kategori Kustom</h2>
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <form class="dialog-panel" id="category-form">
+          <div class="modal-head">
+            <h2 class="modal-title">Tambah Kategori</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
-          <form id="category-form" class="card-stack">
-            <div class="field-group">
-              <label class="field-label" for="cat-name-input">Nama Kategori</label>
-              <input id="cat-name-input" type="text" maxlength="28" class="text-input ${modal.error ? "error" : ""}" placeholder="Misal: Langganan Cloud" value="${escapeHtml(f.name)}" />
-              ${modal.error ? `<div class="field-error" role="alert">${escapeHtml(modal.error)}</div>` : ""}
-            </div>
-            <div class="field-group">
-              <span class="field-label">Tipe</span>
-              <div class="chip-wrap">
-                <button type="button" class="chip-btn ${f.type === TransactionType.EXPENSE ? "active" : ""}" data-action="cat-set-type" data-type="${TransactionType.EXPENSE}">Pengeluaran</button>
-                <button type="button" class="chip-btn ${f.type === TransactionType.INCOME ? "active" : ""}" data-action="cat-set-type" data-type="${TransactionType.INCOME}">Pemasukan</button>
-              </div>
-            </div>
-            <div class="field-group">
-              <span class="field-label">Ikon</span>
-              <div class="chip-wrap">
-                ${CATEGORY_ICON_OPTIONS.map(([key, label]) => `
-                  <button type="button" class="chip-btn ${f.iconKey === key ? "active" : ""}" data-action="cat-set-icon" data-key="${escapeHtml(key)}">${iconSvg(key, 15)} ${escapeHtml(label)}</button>
-                `).join("")}
-              </div>
-            </div>
-            <div class="field-group">
-              <span class="field-label">Warna</span>
-              <div class="chip-wrap">
-                ${COLOR_TOKEN_OPTIONS.map(([token, label]) => `
-                  <button type="button" class="chip-btn ${f.colorToken === token ? "active" : ""}" data-action="cat-set-color" data-token="${escapeHtml(token)}">${escapeHtml(label)}</button>
-                `).join("")}
-              </div>
-            </div>
-            <div class="btn-grid-2">
-              <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
-              <button type="submit" class="btn btn-primary">Simpan</button>
-            </div>
-          </form>
-        </div>
+          <div class="field">
+            <label class="field-label" for="cat-name-input">Nama Kategori</label>
+            <input id="cat-name-input" type="text" maxlength="28" class="field-input" value="${escapeHtml(f.name)}" required />
+          </div>
+          <div class="chip-row">
+            <button type="button" class="chip ${f.type === TransactionType.EXPENSE ? "selected" : ""}" data-action="cat-set-type" data-type="EXPENSE">Pengeluaran</button>
+            <button type="button" class="chip ${f.type === TransactionType.INCOME ? "selected" : ""}" data-action="cat-set-type" data-type="INCOME">Pemasukan</button>
+          </div>
+          <div class="chip-row">
+            ${CATEGORY_ICON_OPTIONS.map(([k, lbl]) => `<button type="button" class="chip ${f.iconKey === k ? "selected" : ""}" data-action="cat-set-icon" data-key="${k}">${lbl}</button>`).join("")}
+          </div>
+          <div class="chip-row">
+            ${COLOR_TOKEN_OPTIONS.map(([t, lbl]) => `<button type="button" class="chip ${f.colorToken === t ? "selected" : ""}" data-action="cat-set-color" data-token="${t}">${lbl}</button>`).join("")}
+          </div>
+          ${modal.error ? `<div class="field-error">${escapeHtml(modal.error)}</div>` : ""}
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </div>
+        </form>
       </div>
     `;
   }
 
   if (modal.kind === "PRESET") {
     const f = modal.form;
+    const expenseCats = derived.categories.filter((c) => c.type === TransactionType.EXPENSE);
     const activeWallets = derived.walletsWithBalance.filter((w) => !w.wallet.isArchived).map((w) => w.wallet);
-    const expenseCategories = derived.categories.filter((c) => c.type === TransactionType.EXPENSE);
     return `
-      <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="preset-modal-title">
-          <div class="modal-header">
-            <h2 id="preset-modal-title" class="modal-title" data-word-reveal>Tambah Template Cepat</h2>
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <form class="dialog-panel" id="preset-form">
+          <div class="modal-head">
+            <h2 class="modal-title">Tambah Template Cepat</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
-          <form id="preset-form" class="card-stack">
-            <div class="field-group">
-              <label class="field-label" for="preset-title-input">Nama Tombol Cepat</label>
-              <input id="preset-title-input" type="text" maxlength="24" class="text-input" placeholder="Misal: Kopi Susu" value="${escapeHtml(f.title)}" />
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="preset-amount-input">Nominal (Rp)</label>
-              <input id="preset-amount-input" type="text" inputmode="numeric" class="text-input tnum" placeholder="Misal: 18000" value="${escapeHtml(f.amountDigits)}" />
-            </div>
-            <div class="field-group">
-              <span class="field-label">Kategori Pengeluaran</span>
-              <div class="chip-wrap">
-                ${expenseCategories.map((c) => `
-                  <button type="button" class="chip-btn ${f.categoryId === c.id ? "active" : ""}" data-action="preset-set-cat" data-id="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>
-                `).join("")}
-              </div>
-            </div>
-            <div class="field-group">
-              <span class="field-label">Dompet Default</span>
-              <div class="chip-wrap">
-                ${activeWallets.map((w) => `
-                  <button type="button" class="chip-btn ${f.walletId === w.id ? "active" : ""}" data-action="preset-set-wallet" data-id="${escapeHtml(w.id)}">${escapeHtml(w.name)}</button>
-                `).join("")}
-              </div>
-            </div>
-            ${modal.error ? `<div class="field-error" role="alert">${escapeHtml(modal.error)}</div>` : ""}
-            <div class="btn-grid-2">
-              <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
-              <button type="submit" class="btn btn-primary">Simpan</button>
-            </div>
-          </form>
-        </div>
+          <div class="field">
+            <label class="field-label" for="preset-title-input">Label Tombol</label>
+            <input id="preset-title-input" type="text" maxlength="24" class="field-input" value="${escapeHtml(f.title)}" placeholder="Bensin Motor" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="preset-amount-input">Nominal (Rp)</label>
+            <input id="preset-amount-input" type="text" inputmode="numeric" class="field-input tnum" value="${escapeHtml(f.amountDigits)}" required />
+          </div>
+          <div class="chip-row">
+            ${expenseCats.map((c) => `<button type="button" class="chip ${f.categoryId === c.id ? "selected" : ""}" data-action="preset-set-cat" data-id="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>`).join("")}
+          </div>
+          <div class="chip-row">
+            ${activeWallets.map((w) => `<button type="button" class="chip ${f.walletId === w.id ? "selected" : ""}" data-action="preset-set-wallet" data-id="${escapeHtml(w.id)}">${escapeHtml(w.name)}</button>`).join("")}
+          </div>
+          ${modal.error ? `<div class="field-error">${escapeHtml(modal.error)}</div>` : ""}
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </div>
+        </form>
       </div>
     `;
   }
 
   if (modal.kind === "PIN") {
     return `
-      <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
-          <div class="modal-header">
-            <h2 id="pin-modal-title" class="modal-title" data-word-reveal>Atur PIN Aplikasi</h2>
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <form class="dialog-panel" id="pin-form">
+          <div class="modal-head">
+            <h2 class="modal-title">Pasang PIN Lokal</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
-          <p class="muted-text" style="margin:0;">PIN disimpan sebagai hash lokal di browser untuk mengunci akses saat SakuKu dibuka kembali.</p>
-          <form id="pin-form" class="card-stack">
-            <div class="field-group">
-              <label class="field-label" for="pin-new-input">PIN Baru (4 sampai 6 digit angka)</label>
-              <input id="pin-new-input" type="password" inputmode="numeric" maxlength="6" class="text-input tnum ${modal.error ? "error" : ""}" value="${escapeHtml(modal.pin)}" placeholder="Contoh: 1234" />
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="pin-confirm-input">Ulangi PIN Baru</label>
-              <input id="pin-confirm-input" type="password" inputmode="numeric" maxlength="6" class="text-input tnum ${modal.error ? "error" : ""}" value="${escapeHtml(modal.confirmPin)}" placeholder="Ulangi PIN" />
-            </div>
-            ${modal.error ? `<div class="field-error" role="alert">${escapeHtml(modal.error)}</div>` : ""}
-            <div class="btn-grid-2">
-              <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
-              <button type="submit" class="btn btn-primary">Simpan PIN</button>
-            </div>
-          </form>
-        </div>
+          <div class="field">
+            <label class="field-label" for="pin-new-input">PIN Baru (4-6 digit)</label>
+            <input id="pin-new-input" type="password" inputmode="numeric" maxlength="6" class="field-input" value="${escapeHtml(modal.pin)}" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="pin-confirm-input">Ulangi PIN</label>
+            <input id="pin-confirm-input" type="password" inputmode="numeric" maxlength="6" class="field-input" value="${escapeHtml(modal.confirmPin)}" required />
+          </div>
+          ${modal.error ? `<div class="field-error">${escapeHtml(modal.error)}</div>` : ""}
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
+            <button type="submit" class="btn btn-primary">Aktifkan PIN</button>
+          </div>
+        </form>
       </div>
     `;
   }
@@ -899,20 +1437,19 @@ export function renderModal(modal, derived) {
   if (modal.kind === "RESTORE_PREVIEW") {
     const d = modal.data;
     return `
-      <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="restore-modal-title">
-          <h2 id="restore-modal-title" class="modal-title" data-word-reveal>Pulihkan Data Backup?</h2>
-          <div class="card" style="background-color:var(--surface-var);padding:12px 14px;">
-            <div style="font-weight:700;color:var(--primary);margin-bottom:6px;">File backup valid (skema v1):</div>
-            <ul style="margin:0;padding-left:18px;font-size:14px;">
-              <li>${d.wallets.length} dompet</li>
-              <li>${d.categories.length} kategori</li>
-              <li>${d.transactions.length} transaksi</li>
-              <li>${d.budgets.length} anggaran</li>
-            </ul>
-          </div>
-          <p class="muted-text" style="margin:0;">Data saat ini akan digantikan oleh isi file backup ini.</p>
-          <div class="btn-grid-2">
+      <div class="modal-backdrop center" data-action="backdrop-close">
+        <div class="dialog-panel">
+          <h2 class="modal-title">Pulihkan Data Backup?</h2>
+          <p class="muted-text" style="margin:0;">
+            File backup valid:<br/>
+            - ${d.wallets.length} dompet<br/>
+            - ${d.categories.length} kategori<br/>
+            - ${d.transactions.length} transaksi<br/>
+            - ${d.budgets.length} anggaran<br/>
+            - ${(d.schedules || []).length} jadwal<br/>
+            - ${(d.savingsGoals || []).length} target tabungan
+          </p>
+          <div class="btn-row">
             <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
             <button type="button" class="btn btn-primary" data-action="confirm-restore">Pulihkan Sekarang</button>
           </div>

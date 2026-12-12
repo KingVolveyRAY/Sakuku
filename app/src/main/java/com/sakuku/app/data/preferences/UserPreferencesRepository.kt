@@ -19,11 +19,15 @@ enum class ThemeMode {
 }
 
 data class UserPreferences(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val privacyBlurEnabled: Boolean = false,
     val paydayStartDay: Int = 1,
     val biometricLockEnabled: Boolean = false,
-    val lastWalletId: String? = null
+    val lastWalletId: String? = null,
+    val displayName: String = "Pengguna SakuKu",
+    val profileRole: String = "Keuangan & Jadwal Pribadi",
+    val showIndonesianHolidays: Boolean = true,
+    val dynamicIslandEnabled: Boolean = true
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "sakuku_prefs")
@@ -36,19 +40,27 @@ class UserPreferencesRepository(private val context: Context) {
         val PAYDAY_START_DAY = intPreferencesKey("payday_start_day")
         val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
         val LAST_WALLET_ID = stringPreferencesKey("last_wallet_id")
+        val DISPLAY_NAME = stringPreferencesKey("display_name")
+        val PROFILE_ROLE = stringPreferencesKey("profile_role")
+        val SHOW_HOLIDAYS = booleanPreferencesKey("show_indonesian_holidays")
+        val DYNAMIC_ISLAND = booleanPreferencesKey("dynamic_island_enabled")
     }
 
     val preferences: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
         val mode = runCatching {
-            ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name)
-        }.getOrDefault(ThemeMode.SYSTEM)
+            ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name)
+        }.getOrDefault(ThemeMode.DARK)
 
         UserPreferences(
             themeMode = mode,
             privacyBlurEnabled = prefs[Keys.PRIVACY_BLUR] ?: false,
             paydayStartDay = PaydayCycle.clampPaydayStartDay(prefs[Keys.PAYDAY_START_DAY] ?: 1),
             biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false,
-            lastWalletId = prefs[Keys.LAST_WALLET_ID]
+            lastWalletId = prefs[Keys.LAST_WALLET_ID],
+            displayName = prefs[Keys.DISPLAY_NAME]?.takeIf { it.isNotBlank() } ?: "Pengguna SakuKu",
+            profileRole = prefs[Keys.PROFILE_ROLE]?.takeIf { it.isNotBlank() } ?: "Keuangan & Jadwal Pribadi",
+            showIndonesianHolidays = prefs[Keys.SHOW_HOLIDAYS] ?: true,
+            dynamicIslandEnabled = prefs[Keys.DYNAMIC_ISLAND] ?: true
         )
     }
 
@@ -70,5 +82,20 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLastWalletId(walletId: String) {
         context.dataStore.edit { it[Keys.LAST_WALLET_ID] = walletId }
+    }
+
+    suspend fun setProfile(displayName: String, role: String) {
+        context.dataStore.edit {
+            it[Keys.DISPLAY_NAME] = displayName.trim().take(40).ifEmpty { "Pengguna SakuKu" }
+            it[Keys.PROFILE_ROLE] = role.trim().take(48).ifEmpty { "Keuangan & Jadwal Pribadi" }
+        }
+    }
+
+    suspend fun setShowIndonesianHolidays(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_HOLIDAYS] = enabled }
+    }
+
+    suspend fun setDynamicIslandEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.DYNAMIC_ISLAND] = enabled }
     }
 }

@@ -19,6 +19,20 @@ enum class WalletType {
     EWALLET
 }
 
+enum class ScheduleCategory {
+    WORK,
+    MEETING,
+    BILL,
+    PERSONAL
+}
+
+enum class ScheduleStatus {
+    UPCOMING,
+    ON_TIME,
+    LATE,
+    DONE
+}
+
 class SakuKuConverters {
     @TypeConverter
     fun fromTransactionType(value: TransactionType): String = value.name
@@ -31,6 +45,22 @@ class SakuKuConverters {
 
     @TypeConverter
     fun toWalletType(value: String): WalletType = WalletType.valueOf(value)
+
+    @TypeConverter
+    fun fromScheduleCategory(value: ScheduleCategory): String = value.name
+
+    @TypeConverter
+    fun toScheduleCategory(value: String): ScheduleCategory = runCatching {
+        ScheduleCategory.valueOf(value)
+    }.getOrDefault(ScheduleCategory.WORK)
+
+    @TypeConverter
+    fun fromScheduleStatus(value: ScheduleStatus): String = value.name
+
+    @TypeConverter
+    fun toScheduleStatus(value: String): ScheduleStatus = runCatching {
+        ScheduleStatus.valueOf(value)
+    }.getOrDefault(ScheduleStatus.UPCOMING)
 }
 
 @Entity(tableName = "wallets")
@@ -154,4 +184,42 @@ data class QuickPresetEntity(
     @ColumnInfo(name = "wallet_id") val walletId: String,
     val note: String = "",
     @ColumnInfo(name = "sort_order") val sortOrder: Int = 0
+)
+
+@Entity(
+    tableName = "schedules",
+    indices = [
+        Index(value = ["date_epoch_day"]),
+        Index(value = ["status"])
+    ]
+)
+data class ScheduleEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val category: ScheduleCategory = ScheduleCategory.WORK,
+    @ColumnInfo(name = "date_epoch_day") val dateEpochDay: Long,
+    @ColumnInfo(name = "start_minute") val startMinute: Int,
+    @ColumnInfo(name = "end_minute") val endMinute: Int,
+    val location: String = "",
+    val note: String = "",
+    val amount: Long? = null,
+    @ColumnInfo(name = "reminder_minutes_before") val reminderMinutesBefore: Int = 15,
+    @ColumnInfo(name = "dynamic_island_enabled") val dynamicIslandEnabled: Boolean = true,
+    val status: ScheduleStatus = ScheduleStatus.UPCOMING,
+    @ColumnInfo(name = "completed_at") val completedAt: Long? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long
+)
+
+@Entity(tableName = "savings_goals")
+data class SavingsGoalEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    @ColumnInfo(name = "target_amount") val targetAmount: Long,
+    @ColumnInfo(name = "current_amount") val currentAmount: Long = 0L,
+    @ColumnInfo(name = "icon_key") val iconKey: String = "savings",
+    @ColumnInfo(name = "color_token") val colorToken: String = "emerald",
+    @ColumnInfo(name = "deadline_epoch_day") val deadlineEpochDay: Long? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long
 )

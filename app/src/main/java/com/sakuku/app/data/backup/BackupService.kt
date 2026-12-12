@@ -3,6 +3,8 @@ package com.sakuku.app.data.backup
 import com.sakuku.app.data.local.BudgetEntity
 import com.sakuku.app.data.local.CategoryEntity
 import com.sakuku.app.data.local.QuickPresetEntity
+import com.sakuku.app.data.local.SavingsGoalEntity
+import com.sakuku.app.data.local.ScheduleEntity
 import com.sakuku.app.data.local.TransactionEntity
 import com.sakuku.app.data.local.TransactionType
 import com.sakuku.app.data.local.WalletEntity
@@ -18,7 +20,9 @@ data class ValidatedBackupData(
     val categories: List<CategoryEntity>,
     val transactions: List<TransactionEntity>,
     val budgets: List<BudgetEntity>,
-    val quickPresets: List<QuickPresetEntity>
+    val quickPresets: List<QuickPresetEntity>,
+    val schedules: List<ScheduleEntity> = emptyList(),
+    val savingsGoals: List<SavingsGoalEntity> = emptyList()
 )
 
 object BackupService {
@@ -36,16 +40,20 @@ object BackupService {
         transactions: List<TransactionEntity>,
         budgets: List<BudgetEntity>,
         quickPresets: List<QuickPresetEntity>,
+        schedules: List<ScheduleEntity> = emptyList(),
+        savingsGoals: List<SavingsGoalEntity> = emptyList(),
         exportedAt: Long = System.currentTimeMillis()
     ): String {
         val payload = BackupPayload(
-            schemaVersion = 1,
+            schemaVersion = 2,
             exportedAt = exportedAt,
             wallets = wallets.map { it.toBackup() },
             categories = categories.map { it.toBackup() },
             transactions = transactions.map { it.toBackup() },
             budgets = budgets.map { it.toBackup() },
-            quickPresets = quickPresets.map { it.toBackup() }
+            quickPresets = quickPresets.map { it.toBackup() },
+            schedules = schedules.map { it.toBackup() },
+            savingsGoals = savingsGoals.map { it.toBackup() }
         )
         return json.encodeToString(payload)
     }
@@ -55,7 +63,7 @@ object BackupService {
             "Ukuran file backup terlalu besar (maks 10 MB)"
         }
         val payload = json.decodeFromString<BackupPayload>(rawJson)
-        require(payload.schemaVersion == 1) {
+        require(payload.schemaVersion in 1..2) {
             "Versi skema backup tidak didukung: ${payload.schemaVersion}"
         }
         require(payload.wallets.isNotEmpty()) { "Backup tidak memiliki data dompet" }
@@ -113,12 +121,24 @@ object BackupService {
             item.toEntity()
         }
 
+        val schedules = payload.schedules.mapNotNull { item ->
+            if (item.id.isBlank() || item.title.isBlank()) return@mapNotNull null
+            item.toEntity()
+        }
+
+        val savingsGoals = payload.savingsGoals.mapNotNull { item ->
+            if (item.id.isBlank() || item.title.isBlank() || item.targetAmount <= 0L) return@mapNotNull null
+            item.toEntity()
+        }
+
         ValidatedBackupData(
             wallets = wallets,
             categories = categories,
             transactions = transactions,
             budgets = budgets,
-            quickPresets = quickPresets
+            quickPresets = quickPresets,
+            schedules = schedules,
+            savingsGoals = savingsGoals
         )
     }
 
@@ -159,7 +179,6 @@ object BackupService {
 
     private fun escapeCsvCell(raw: String): String {
         val cleaned = raw.replace("\r\n", " ").replace("\n", " ")
-        // Prevent CSV spreadsheet formula injection if note starts with =, +, -, or @
         val safe = if (cleaned.isNotEmpty() && cleaned[0] in charArrayOf('=', '+', '-', '@')) {
             "'$cleaned"
         } else {

@@ -1,4 +1,4 @@
-const CACHE_NAME = "sakuku-pwa-v1.1.0";
+const CACHE_NAME = "sakuku-pwa-v2.0.0";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -14,6 +14,7 @@ const PRECACHE_ASSETS = [
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-512-maskable.png",
+  "./icons/mascot-avatar.png",
   "./src/main.js",
   "./src/domain/finance.js",
   "./src/data/storage.js",
