@@ -61,6 +61,8 @@ import com.sakuku.app.data.local.TransactionType
 import com.sakuku.app.domain.MoneyFormatter
 import com.sakuku.app.ui.MainUiState
 import com.sakuku.app.ui.components.IconCatalog
+import com.sakuku.app.ui.components.LiquidGlassCard
+import com.sakuku.app.ui.components.WordRevealHeading
 import com.sakuku.app.ui.theme.SakuKuNumericStyles
 import com.sakuku.app.ui.theme.SakuKuRadius
 import com.sakuku.app.ui.theme.SakuKuSpacing
@@ -158,7 +160,7 @@ fun TransactionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = colors.surface
+        containerColor = colors.surface.copy(alpha = 0.94f)
     ) {
         Column(
             modifier = Modifier
@@ -174,7 +176,7 @@ fun TransactionSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
+                WordRevealHeading(
                     text = if (editingTransaction == null) "Catat Transaksi" else "Ubah Transaksi",
                     style = MaterialTheme.typography.headlineSmall,
                     color = colors.textPrimary
@@ -235,7 +237,7 @@ fun TransactionSheet(
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(state.quickPresets, key = { it.id }) { preset ->
-                            Surface(
+                            LiquidGlassCard(
                                 onClick = {
                                     selectedType = preset.type
                                     amountDigits = preset.amount.toString()
@@ -248,8 +250,7 @@ fun TransactionSheet(
                                     errorMessage = null
                                 },
                                 shape = RoundedCornerShape(SakuKuRadius.chip),
-                                color = colors.surfaceVariant,
-                                border = BorderStroke(1.dp, colors.border),
+                                animateEntrance = false,
                                 modifier = Modifier.defaultMinSize(minHeight = SakuKuSpacing.minTouch)
                             ) {
                                 Row(

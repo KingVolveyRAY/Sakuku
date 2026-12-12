@@ -10,8 +10,10 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Add
@@ -59,7 +61,10 @@ import com.sakuku.app.ui.MainUiState
 import com.sakuku.app.ui.MainViewModel
 import com.sakuku.app.ui.UiEvent
 import com.sakuku.app.ui.components.ErrorStateView
+import com.sakuku.app.ui.components.LiquidGlassBackdrop
+import com.sakuku.app.ui.components.LiquidGlassCard
 import com.sakuku.app.ui.components.LoadingStateView
+import com.sakuku.app.ui.components.WordRevealHeading
 import com.sakuku.app.ui.screens.AnggaranScreen
 import com.sakuku.app.ui.screens.BerandaScreen
 import com.sakuku.app.ui.screens.LockScreen
@@ -253,20 +258,21 @@ private fun SakuKuRoot(
         }
     }
 
+    LiquidGlassBackdrop {
     Scaffold(
-        containerColor = colors.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
+                    WordRevealHeading(
                         text = if (activeTab == AppTab.BERANDA) "SakuKu" else activeTab.label,
                         style = MaterialTheme.typography.headlineSmall,
                         color = colors.textPrimary
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.background,
+                    containerColor = colors.glassFillTop,
                     titleContentColor = colors.textPrimary
                 )
             )
@@ -289,30 +295,42 @@ private fun SakuKuRoot(
             }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = colors.surface,
-                tonalElevation = 0.dp
+            Box(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                val navItems = listOf(
-                    Triple(AppTab.BERANDA, Icons.Outlined.Home, "Beranda"),
-                    Triple(AppTab.RIWAYAT, Icons.AutoMirrored.Outlined.ReceiptLong, "Riwayat"),
-                    Triple(AppTab.ANGGARAN, Icons.Outlined.PieChartOutline, "Anggaran"),
-                    Triple(AppTab.PENGATURAN, Icons.Outlined.Settings, "Pengaturan")
-                )
-                for ((tab, icon, label) in navItems) {
-                    NavigationBarItem(
-                        selected = activeTab == tab,
-                        onClick = { activeTab = tab },
-                        icon = { Icon(imageVector = icon, contentDescription = label) },
-                        label = { Text(label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = colors.primary,
-                            selectedTextColor = colors.primary,
-                            indicatorColor = colors.primarySoft,
-                            unselectedIconColor = colors.textMuted,
-                            unselectedTextColor = colors.textMuted
+                LiquidGlassCard(
+                    shape = RoundedCornerShape(24.dp),
+                    animateEntrance = false
+                ) {
+                    NavigationBar(
+                        containerColor = Color.Transparent,
+                        tonalElevation = 0.dp,
+                        windowInsets = WindowInsets(0, 0, 0, 0)
+                    ) {
+                        val navItems = listOf(
+                            Triple(AppTab.BERANDA, Icons.Outlined.Home, "Beranda"),
+                            Triple(AppTab.RIWAYAT, Icons.AutoMirrored.Outlined.ReceiptLong, "Riwayat"),
+                            Triple(AppTab.ANGGARAN, Icons.Outlined.PieChartOutline, "Anggaran"),
+                            Triple(AppTab.PENGATURAN, Icons.Outlined.Settings, "Pengaturan")
                         )
-                    )
+                        for ((tab, icon, label) in navItems) {
+                            NavigationBarItem(
+                                selected = activeTab == tab,
+                                onClick = { activeTab = tab },
+                                icon = { Icon(imageVector = icon, contentDescription = label) },
+                                label = { Text(label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = colors.primary,
+                                    selectedTextColor = colors.primary,
+                                    indicatorColor = colors.primarySoft,
+                                    unselectedIconColor = colors.textMuted,
+                                    unselectedTextColor = colors.textMuted
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -408,6 +426,7 @@ private fun SakuKuRoot(
                 }
             }
         }
+    }
     }
 
     if (showTxSheet) {

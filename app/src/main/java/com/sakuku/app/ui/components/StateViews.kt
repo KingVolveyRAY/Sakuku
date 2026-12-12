@@ -73,11 +73,9 @@ fun EmptyStateView(
     modifier: Modifier = Modifier
 ) {
     val colors = SakuKuThemeTokens.colors
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(SakuKuRadius.card),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.border)
+        shape = RoundedCornerShape(SakuKuRadius.card)
     ) {
         Column(
             modifier = Modifier
@@ -130,11 +128,10 @@ fun ErrorStateView(
     modifier: Modifier = Modifier
 ) {
     val colors = SakuKuThemeTokens.colors
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(SakuKuRadius.card),
-        color = colors.expenseSoft,
-        border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.4f))
+        accentBorderColor = colors.expense
     ) {
         Column(
             modifier = Modifier

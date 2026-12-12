@@ -12,6 +12,14 @@ import {
 } from "./domain/finance.js";
 import { iconSvg, escapeHtml } from "./ui/icons.js";
 import {
+  getAnimationStackInfo,
+  initSmoothScroll,
+  mountModalAnimations,
+  mountPageAnimations,
+  setModalScrollLock,
+  smoothScrollToTop,
+} from "./ui/motionEngine.js";
+import {
   renderAnggaran,
   renderBeranda,
   renderHistoryResults,
@@ -50,6 +58,7 @@ const state = {
 };
 
 let snackbarTimer = null;
+let lastAnimatedViewKey = null;
 
 function resolveTheme(mode) {
   if (mode === ThemeMode.DARK) return "dark";
@@ -62,7 +71,7 @@ function applyTheme(mode) {
   const effective = resolveTheme(mode);
   document.documentElement.setAttribute("data-theme", effective);
   const metaTheme = document.getElementById("meta-theme-color");
-  if (metaTheme) metaTheme.setAttribute("content", effective === "dark" ? "#0B1120" : "#F8FAFC");
+  if (metaTheme) metaTheme.setAttribute("content", effective === "dark" ? "#070D19" : "#EEF5F4");
   const metaApple = document.getElementById("meta-apple-status");
   if (metaApple) metaApple.setAttribute("content", effective === "dark" ? "black-translucent" : "default");
 }
@@ -158,7 +167,7 @@ function openTransactionModal({ editingTx = null, preset = null } = {}) {
       occurredAt: editingTx?.occurredAt ?? Date.now(),
     },
   };
-  render();
+  renderModalOnly({ animate: true });
 }
 
 async function reloadSnapshot({ checkLock = false } = {}) {
@@ -178,13 +187,17 @@ async function reloadSnapshot({ checkLock = false } = {}) {
   render();
 }
 
-function renderModalOnly() {
+function renderModalOnly({ animate = true } = {}) {
   const host = document.getElementById("modal-root");
   if (!host || !state.snapshot) return;
   host.innerHTML = renderModal(state.ui.modal, computeDerived());
+  setModalScrollLock(Boolean(state.ui.modal));
+  if (animate && state.ui.modal) {
+    mountModalAnimations(host);
+  }
 }
 
-function render() {
+function render({ forceAnimate = false } = {}) {
   const root = document.getElementById("app");
   if (!root) return;
 
@@ -214,6 +227,9 @@ function render() {
 
   if (state.snapshot.preferences.pinHash && !state.isUnlocked) {
     root.innerHTML = renderLockScreen(state.unlockError);
+    const shouldAnim = forceAnimate || lastAnimatedViewKey !== "LOCK";
+    lastAnimatedViewKey = "LOCK";
+    mountPageAnimations(root, { animateEntrances: shouldAnim });
     return;
   }
 
@@ -228,17 +244,20 @@ function render() {
   else bodyHtml = renderPengaturan(derived, state.ui);
 
   const showFab = state.ui.activeTab !== "PENGATURAN";
+  const viewKey = `${state.ui.activeTab}:${state.ui.cycleOffset}`;
+  const animateEntrances = forceAnimate || lastAnimatedViewKey !== viewKey;
+  lastAnimatedViewKey = viewKey;
 
   root.innerHTML = `
     <div class="app-frame">
       <header class="topbar">
         <div class="topbar-brand">
           <img src="./icons/icon-192.png" alt="" class="topbar-logo" />
-          <h1 class="topbar-title">${escapeHtml(topTitle)}</h1>
+          <h1 class="topbar-title" data-word-reveal>${escapeHtml(topTitle)}</h1>
         </div>
         <div class="topbar-actions">
           <span class="status-pill ${state.ui.isOnline ? "" : "offline"}">
-            ${state.ui.isOnline ? "Lokal · Offline-First" : "Mode Offline"}
+            ${state.ui.isOnline ? "v1.1 · Offline-First" : "Mode Offline"}
           </span>
         </div>
       </header>
@@ -266,7 +285,8 @@ function render() {
     <div id="modal-root"></div>
     <div id="snackbar-root"></div>
   `;
-  renderModalOnly();
+  mountPageAnimations(root, { animateEntrances });
+  renderModalOnly({ animate: false });
   renderSnackbarOnly();
 }
 
@@ -296,8 +316,8 @@ document.addEventListener("click", async (event) => {
 
     case "switch-tab":
       state.ui.activeTab = target.getAttribute("data-tab") || "BERANDA";
-      render();
-      window.scrollTo({ top: 0, behavior: "auto" });
+      render({ forceAnimate: true });
+      smoothScrollToTop();
       break;
 
     case "shift-cycle":
@@ -338,7 +358,7 @@ document.addEventListener("click", async (event) => {
     case "close-modal":
     case "backdrop-close":
       state.ui.modal = null;
-      render();
+      renderModalOnly({ animate: false });
       break;
 
     case "tx-set-type": {
@@ -360,7 +380,7 @@ document.addEventListener("click", async (event) => {
           (w) => !w.isArchived && w.id !== modal.form.walletId
         )?.id ?? "";
       }
-      render();
+      renderModalOnly({ animate: false });
       break;
     }
 
@@ -378,7 +398,7 @@ document.addEventListener("click", async (event) => {
       modal.form.note = preset.note;
       modal.errorField = null;
       modal.errorMessage = null;
-      render();
+      renderModalOnly({ animate: false });
       break;
     }
 
@@ -386,7 +406,7 @@ document.addEventListener("click", async (event) => {
       if (state.ui.modal?.kind === "TX") {
         state.ui.modal.form.walletId = target.getAttribute("data-id");
         state.ui.modal.errorField = null;
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
@@ -394,7 +414,7 @@ document.addEventListener("click", async (event) => {
       if (state.ui.modal?.kind === "TX") {
         state.ui.modal.form.targetWalletId = target.getAttribute("data-id");
         state.ui.modal.errorField = null;
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
@@ -402,14 +422,14 @@ document.addEventListener("click", async (event) => {
       if (state.ui.modal?.kind === "TX") {
         state.ui.modal.form.categoryId = target.getAttribute("data-id");
         state.ui.modal.errorField = null;
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
     case "ask-delete-tx":
       if (state.ui.modal?.kind === "TX" && state.ui.modal.form.existingId) {
         state.ui.modal = { kind: "DELETE_TX_CONFIRM", txId: state.ui.modal.form.existingId };
-        render();
+        renderModalOnly({ animate: true });
       }
       break;
 
@@ -465,7 +485,7 @@ document.addEventListener("click", async (event) => {
         error: null,
         form: { categoryId: firstCat?.id ?? "", limitDigits: "" },
       };
-      render();
+      renderModalOnly({ animate: true });
       break;
     }
 
@@ -478,14 +498,14 @@ document.addEventListener("click", async (event) => {
           limitDigits: target.getAttribute("data-limit") || "",
         },
       };
-      render();
+      renderModalOnly({ animate: true });
       break;
 
     case "budget-set-category":
       if (state.ui.modal?.kind === "BUDGET") {
         state.ui.modal.form.categoryId = target.getAttribute("data-id");
         state.ui.modal.error = null;
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
@@ -502,21 +522,21 @@ document.addEventListener("click", async (event) => {
 
     case "open-payday-modal":
       state.ui.modal = { kind: "PAYDAY", day: state.snapshot.preferences.paydayStartDay };
-      render();
+      renderModalOnly({ animate: true });
       break;
 
     case "payday-step":
       if (state.ui.modal?.kind === "PAYDAY") {
         const delta = Number(target.getAttribute("data-delta") || 0);
         state.ui.modal.day = PaydayCycle.clampPaydayStartDay(state.ui.modal.day + delta);
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
     case "payday-pick":
       if (state.ui.modal?.kind === "PAYDAY") {
         state.ui.modal.day = PaydayCycle.clampPaydayStartDay(Number(target.getAttribute("data-day")));
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
@@ -532,7 +552,7 @@ document.addEventListener("click", async (event) => {
 
     case "open-pin-modal":
       state.ui.modal = { kind: "PIN", pin: "", confirmPin: "", error: null };
-      render();
+      renderModalOnly({ animate: true });
       break;
 
     case "disable-pin":
@@ -548,7 +568,7 @@ document.addEventListener("click", async (event) => {
         error: null,
         form: { existingId: null, name: "", type: WalletType.BANK, initialBalanceDigits: "0" },
       };
-      render();
+      renderModalOnly({ animate: true });
       break;
 
     case "edit-wallet": {
@@ -564,7 +584,7 @@ document.addEventListener("click", async (event) => {
             initialBalanceDigits: String(w.initialBalance),
           },
         };
-        render();
+        renderModalOnly({ animate: true });
       }
       break;
     }
@@ -572,7 +592,7 @@ document.addEventListener("click", async (event) => {
     case "wallet-set-type":
       if (state.ui.modal?.kind === "WALLET") {
         state.ui.modal.form.type = target.getAttribute("data-type");
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
@@ -591,27 +611,27 @@ document.addEventListener("click", async (event) => {
         error: null,
         form: { name: "", type: TransactionType.EXPENSE, iconKey: "other", colorToken: "emerald" },
       };
-      render();
+      renderModalOnly({ animate: true });
       break;
 
     case "cat-set-type":
       if (state.ui.modal?.kind === "CATEGORY") {
         state.ui.modal.form.type = target.getAttribute("data-type");
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
     case "cat-set-icon":
       if (state.ui.modal?.kind === "CATEGORY") {
         state.ui.modal.form.iconKey = target.getAttribute("data-key");
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
     case "cat-set-color":
       if (state.ui.modal?.kind === "CATEGORY") {
         state.ui.modal.form.colorToken = target.getAttribute("data-token");
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
@@ -642,21 +662,21 @@ document.addEventListener("click", async (event) => {
           walletId: firstWallet?.id ?? "",
         },
       };
-      render();
+      renderModalOnly({ animate: true });
       break;
     }
 
     case "preset-set-cat":
       if (state.ui.modal?.kind === "PRESET") {
         state.ui.modal.form.categoryId = target.getAttribute("data-id");
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
     case "preset-set-wallet":
       if (state.ui.modal?.kind === "PRESET") {
         state.ui.modal.form.walletId = target.getAttribute("data-id");
-        render();
+        renderModalOnly({ animate: false });
       }
       break;
 
@@ -777,7 +797,7 @@ document.addEventListener("change", async (event) => {
       return;
     }
     state.ui.modal = { kind: "RESTORE_PREVIEW", data: res.data };
-    render();
+    renderModalOnly({ animate: true });
   } catch (err) {
     showSnackbar({ text: err?.message || "Gagal membaca file backup", isError: true });
   }
@@ -819,7 +839,7 @@ document.addEventListener("submit", async (event) => {
     if (!res.ok) {
       state.ui.modal.errorField = res.field;
       state.ui.modal.errorMessage = res.message;
-      render();
+      renderModalOnly({ animate: false });
       return;
     }
     state.ui.modal = null;
@@ -833,12 +853,12 @@ document.addEventListener("submit", async (event) => {
     const limit = MoneyFormatter.parsePositiveRupiahInput(f.limitDigits);
     if (!f.categoryId) {
       state.ui.modal.error = "Pilih kategori terlebih dahulu";
-      render();
+      renderModalOnly({ animate: false });
       return;
     }
     if (!limit) {
       state.ui.modal.error = "Nominal batas harus lebih dari Rp 0";
-      render();
+      renderModalOnly({ animate: false });
       return;
     }
     const cycle = PaydayCycle.calculateCycle(
@@ -868,7 +888,7 @@ document.addEventListener("submit", async (event) => {
     });
     if (!res.ok) {
       state.ui.modal.error = res.message;
-      render();
+      renderModalOnly({ animate: false });
       return;
     }
     state.ui.modal = null;
@@ -882,7 +902,7 @@ document.addEventListener("submit", async (event) => {
     const res = await storage.saveCustomCategory(f);
     if (!res.ok) {
       state.ui.modal.error = res.message;
-      render();
+      renderModalOnly({ animate: false });
       return;
     }
     state.ui.modal = null;
@@ -904,7 +924,7 @@ document.addEventListener("submit", async (event) => {
     });
     if (!res.ok) {
       state.ui.modal.error = res.message;
-      render();
+      renderModalOnly({ animate: false });
       return;
     }
     state.ui.modal = null;
@@ -917,12 +937,12 @@ document.addEventListener("submit", async (event) => {
     const m = state.ui.modal;
     if (!/^\d{4,6}$/.test(m.pin)) {
       m.error = "PIN harus 4 sampai 6 digit angka";
-      render();
+      renderModalOnly({ animate: false });
       return;
     }
     if (m.pin !== m.confirmPin) {
       m.error = "Konfirmasi PIN tidak cocok";
-      render();
+      renderModalOnly({ animate: false });
       return;
     }
     const pinHash = await hashPin(m.pin);
@@ -937,7 +957,7 @@ document.addEventListener("submit", async (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.ui.modal) {
     state.ui.modal = null;
-    render();
+    renderModalOnly({ animate: false });
   }
 });
 
@@ -966,4 +986,11 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+// Expose runtime diagnostics for automated verification
+window.__SAKUKU_RUNTIME__ = {
+  version: "1.1.0",
+  getAnimationStackInfo,
+};
+
+initSmoothScroll();
 reloadSnapshot({ checkLock: true });

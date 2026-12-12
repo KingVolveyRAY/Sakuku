@@ -53,6 +53,8 @@ import com.sakuku.app.ui.MainUiState
 import com.sakuku.app.ui.components.CategoryBreakdownCard
 import com.sakuku.app.ui.components.EmptyStateView
 import com.sakuku.app.ui.components.IconCatalog
+import com.sakuku.app.ui.components.LiquidGlassCard
+import com.sakuku.app.ui.components.WordRevealHeading
 import com.sakuku.app.ui.theme.SakuKuNumericStyles
 import com.sakuku.app.ui.theme.SakuKuRadius
 import com.sakuku.app.ui.theme.SakuKuSpacing
@@ -117,10 +119,9 @@ fun AnggaranScreen(
                     else -> colors.primary
                 }
 
-                Surface(
+                LiquidGlassCard(
                     shape = RoundedCornerShape(SakuKuRadius.card),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.border),
+                    isHero = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -132,7 +133,7 @@ fun AnggaranScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
+                            WordRevealHeading(
                                 text = "Total Anggaran Kategori",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary
@@ -186,7 +187,7 @@ fun AnggaranScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                WordRevealHeading(
                     text = "Batas per Kategori",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
@@ -318,14 +319,11 @@ private fun BudgetRowCard(
     }
     val fraction = (item.percentage.toFloat() / 100f).coerceIn(0f, 1f)
 
-    Surface(
-        shape = RoundedCornerShape(SakuKuRadius.input),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.border),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(SakuKuRadius.input))
-            .clickable(onClick = onClick)
+    LiquidGlassCard(
+        shape = RoundedCornerShape(SakuKuRadius.card),
+        accentBorderColor = if (item.alertLevel == BudgetAlertLevel.EXCEEDED) colors.expense else null,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(SakuKuSpacing.md),

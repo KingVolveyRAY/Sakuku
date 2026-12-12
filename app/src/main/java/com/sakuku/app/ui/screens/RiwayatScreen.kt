@@ -38,6 +38,7 @@ import com.sakuku.app.data.local.TransactionType
 import com.sakuku.app.domain.MoneyFormatter
 import com.sakuku.app.ui.MainUiState
 import com.sakuku.app.ui.components.EmptyStateView
+import com.sakuku.app.ui.components.LiquidGlassCard
 import com.sakuku.app.ui.components.TransactionRowCard
 import com.sakuku.app.ui.theme.SakuKuNumericStyles
 import com.sakuku.app.ui.theme.SakuKuRadius
@@ -247,10 +248,9 @@ fun RiwayatScreen(
                     TransactionType.TRANSFER -> 0L
                 }
             }
-            Surface(
+            LiquidGlassCard(
                 shape = RoundedCornerShape(SakuKuRadius.chip),
-                color = colors.surfaceVariant,
-                border = BorderStroke(1.dp, colors.border),
+                animateEntrance = false,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(

@@ -63,6 +63,8 @@ import com.sakuku.app.data.preferences.ThemeMode
 import com.sakuku.app.domain.MoneyFormatter
 import com.sakuku.app.ui.MainUiState
 import com.sakuku.app.ui.components.IconCatalog
+import com.sakuku.app.ui.components.LiquidGlassCard
+import com.sakuku.app.ui.components.WordRevealHeading
 import com.sakuku.app.ui.theme.SakuKuNumericStyles
 import com.sakuku.app.ui.theme.SakuKuRadius
 import com.sakuku.app.ui.theme.SakuKuSpacing
@@ -546,10 +548,8 @@ private fun SettingsCard(
     content: @Composable () -> Unit
 ) {
     val colors = SakuKuThemeTokens.colors
-    Surface(
+    LiquidGlassCard(
         shape = RoundedCornerShape(SakuKuRadius.card),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -561,7 +561,7 @@ private fun SettingsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
+                WordRevealHeading(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary

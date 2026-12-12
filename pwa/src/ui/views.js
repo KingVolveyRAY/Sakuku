@@ -55,7 +55,7 @@ function renderTransactionRow(tx, walletsById, categoriesById, blur) {
   const iconKey = tx.type === TransactionType.TRANSFER ? "transfer" : (category?.iconKey || "other");
 
   return `
-    <button type="button" class="tx-row" data-action="edit-tx" data-id="${escapeHtml(tx.id)}">
+    <button type="button" class="tx-row" data-motion-card data-action="edit-tx" data-id="${escapeHtml(tx.id)}">
       <span class="tx-icon-box ${cls}">${iconSvg(iconKey, 20)}</span>
       <span class="tx-meta">
         <span class="tx-title" style="display:block;">${escapeHtml(title)}</span>
@@ -71,9 +71,9 @@ function renderTransactionRow(tx, walletsById, categoriesById, blur) {
 
 function renderEmptyState({ title, description, icon = "receipt", actionLabel = null, actionAttr = "" }) {
   return `
-    <div class="state-card">
+    <div class="state-card" data-motion-card>
       <div style="color:var(--text-muted);">${iconSvg(icon, 32)}</div>
-      <div style="font-size:16px;font-weight:700;color:var(--text-primary);">${escapeHtml(title)}</div>
+      <div style="font-size:16px;font-weight:700;color:var(--text-primary);" data-word-reveal>${escapeHtml(title)}</div>
       <div class="muted-text" style="max-width:340px;">${escapeHtml(description)}</div>
       ${actionLabel ? `<button type="button" class="btn btn-primary" ${actionAttr}>${escapeHtml(actionLabel)}</button>` : ""}
     </div>
@@ -83,17 +83,19 @@ function renderEmptyState({ title, description, icon = "receipt", actionLabel = 
 export function renderLockScreen(errorText) {
   return `
     <main class="lock-screen">
-      <div class="lock-badge">${iconSvg("lock", 28)}</div>
-      <h1 style="margin:0;font-size:22px;">SakuKu Terkunci</h1>
-      <p class="muted-text" style="margin:0;">Masukkan PIN lokal Anda untuk melihat dan mencatat data keuangan.</p>
-      <form id="unlock-form" class="card-stack" style="width:100%;">
-        <div class="field-group" style="text-align:left;">
-          <label class="field-label" for="unlock-pin-input">PIN Aplikasi</label>
-          <input id="unlock-pin-input" name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" class="text-input tnum ${errorText ? "error" : ""}" placeholder="Masukkan PIN 4-6 digit" required />
-          ${errorText ? `<div class="field-error" role="alert">${escapeHtml(errorText)}</div>` : ""}
-        </div>
-        <button type="submit" class="btn btn-primary btn-full">Buka Kunci</button>
-      </form>
+      <div class="lock-card" data-motion-card>
+        <div class="lock-badge">${iconSvg("lock", 28)}</div>
+        <h1 class="lock-title" style="margin:0;font-size:22px;" data-word-reveal>SakuKu Terkunci</h1>
+        <p class="muted-text" style="margin:0;">Masukkan PIN lokal Anda untuk melihat dan mencatat data keuangan.</p>
+        <form id="unlock-form" class="card-stack" style="width:100%;">
+          <div class="field-group" style="text-align:left;">
+            <label class="field-label" for="unlock-pin-input">PIN Aplikasi</label>
+            <input id="unlock-pin-input" name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" class="text-input tnum ${errorText ? "error" : ""}" placeholder="Masukkan PIN 4-6 digit" required />
+            ${errorText ? `<div class="field-error" role="alert">${escapeHtml(errorText)}</div>` : ""}
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Buka Kunci</button>
+        </form>
+      </div>
     </main>
   `;
 }
@@ -117,9 +119,9 @@ export function renderBeranda(derived) {
   return `
     ${renderCycleBar(activeCycle.label, cycleOffset)}
 
-    <section class="card" aria-label="Ringkasan Saldo">
+    <section class="card hero-glass" data-motion-card aria-label="Ringkasan Saldo">
       <div class="hero-top">
-        <span class="muted-text">Total Saldo Aktif</span>
+        <span class="muted-text" data-word-reveal>Total Saldo Aktif</span>
         <button type="button" class="icon-btn" data-action="toggle-blur" aria-label="${blur ? "Tampilkan saldo" : "Samarkan saldo"}" title="${blur ? "Tampilkan saldo" : "Samarkan saldo"}">
           ${iconSvg(blur ? "eyeOff" : "eye", 20)}
         </button>
@@ -144,10 +146,10 @@ export function renderBeranda(derived) {
 
     ${activeWallets.length > 0 ? `
       <section class="card-stack" aria-label="Dompet Anda">
-        <h2 class="section-title">Dompet Anda</h2>
-        <div class="h-scroll">
+        <h2 class="section-title" data-word-reveal>Dompet Anda</h2>
+        <div class="h-scroll" data-lenis-prevent-horizontal>
           ${activeWallets.map(({ wallet, currentBalance }) => `
-            <div class="wallet-mini-card">
+            <div class="wallet-mini-card" data-motion-card>
               <div class="wallet-mini-head">
                 <span style="color:var(--primary);display:inline-flex;">${iconSvg(wallet.iconKey, 18)}</span>
                 <span>${escapeHtml(wallet.name)}</span>
@@ -161,10 +163,10 @@ export function renderBeranda(derived) {
 
     ${quickPresets.length > 0 ? `
       <section class="card-stack" aria-label="Template Catat Cepat">
-        <h2 class="section-title">Template Catat Cepat</h2>
-        <div class="h-scroll">
+        <h2 class="section-title" data-word-reveal>Template Catat Cepat</h2>
+        <div class="h-scroll" data-lenis-prevent-horizontal>
           ${quickPresets.map((p) => `
-            <button type="button" class="preset-chip" data-action="open-preset" data-id="${escapeHtml(p.id)}">
+            <button type="button" class="preset-chip" data-motion-card data-action="open-preset" data-id="${escapeHtml(p.id)}">
               <span style="color:var(--primary);display:inline-flex;">${iconSvg("bolt", 16)}</span>
               <span>
                 <span class="preset-chip-title">${escapeHtml(p.title)}</span>
@@ -178,7 +180,7 @@ export function renderBeranda(derived) {
 
     <section class="card-stack" aria-label="Transaksi Siklus Ini">
       <div class="section-header">
-        <h2 class="section-title">Transaksi Siklus Ini</h2>
+        <h2 class="section-title" data-word-reveal>Transaksi Siklus Ini</h2>
         ${cycleTransactions.length > 0 ? `<button type="button" class="btn btn-text" data-action="switch-tab" data-tab="RIWAYAT">Lihat Semua</button>` : ""}
       </div>
       ${recent.length === 0 ? renderEmptyState({
@@ -296,13 +298,13 @@ export function renderRiwayat(derived, ui) {
     </div>
 
     <div class="card-stack" style="gap:8px;">
-      <div class="h-scroll" role="group" aria-label="Filter tipe transaksi">
+      <div class="h-scroll" data-lenis-prevent-horizontal role="group" aria-label="Filter tipe transaksi">
         <button type="button" class="chip-btn ${ui.historyTypeFilter === null ? "active" : ""}" data-action="filter-type" data-type="">Semua Tipe</button>
         <button type="button" class="chip-btn ${ui.historyTypeFilter === TransactionType.EXPENSE ? "active-expense" : ""}" data-action="filter-type" data-type="${TransactionType.EXPENSE}">Keluar</button>
         <button type="button" class="chip-btn ${ui.historyTypeFilter === TransactionType.INCOME ? "active-income" : ""}" data-action="filter-type" data-type="${TransactionType.INCOME}">Masuk</button>
         <button type="button" class="chip-btn ${ui.historyTypeFilter === TransactionType.TRANSFER ? "active" : ""}" data-action="filter-type" data-type="${TransactionType.TRANSFER}">Transfer</button>
       </div>
-      <div class="h-scroll" role="group" aria-label="Filter dompet">
+      <div class="h-scroll" data-lenis-prevent-horizontal role="group" aria-label="Filter dompet">
         <button type="button" class="chip-btn ${ui.historyWalletFilter === null ? "active" : ""}" data-action="filter-wallet" data-wallet="">Semua Dompet</button>
         ${activeWallets.map(({ wallet }) => `
           <button type="button" class="chip-btn ${ui.historyWalletFilter === wallet.id ? "active" : ""}" data-action="filter-wallet" data-wallet="${escapeHtml(wallet.id)}">${escapeHtml(wallet.name)}</button>
@@ -331,9 +333,9 @@ export function renderAnggaran(derived) {
     ${renderCycleBar(activeCycle.label, cycleOffset)}
 
     ${budgetProgress.length > 0 ? `
-      <section class="card card-stack" aria-label="Total Anggaran Kategori">
+      <section class="card card-stack" data-motion-card aria-label="Total Anggaran Kategori">
         <div class="section-header">
-          <h2 class="section-title">Total Anggaran Kategori</h2>
+          <h2 class="section-title" data-word-reveal>Total Anggaran Kategori</h2>
           <span class="tnum" style="font-size:18px;font-weight:700;color:${overallColor};">${overallPct}%</span>
         </div>
         <div class="progress-track">
@@ -347,8 +349,8 @@ export function renderAnggaran(derived) {
     ` : ""}
 
     ${expenseBreakdown.length > 0 ? `
-      <section class="card card-stack" aria-label="Proporsi Pengeluaran">
-        <h2 class="section-title">Proporsi Pengeluaran</h2>
+      <section class="card card-stack" data-motion-card aria-label="Proporsi Pengeluaran">
+        <h2 class="section-title" data-word-reveal>Proporsi Pengeluaran</h2>
         <div class="stacked-bar">
           ${expenseBreakdown.map((item) => `
             <div class="stacked-seg" style="flex:${Math.max(1, item.totalAmount)} 1 0;background-color:${resolveColorTokenCss(item.colorToken)};" title="${escapeHtml(item.name)}: ${item.percentage}%"></div>
@@ -370,7 +372,7 @@ export function renderAnggaran(derived) {
 
     <section class="card-stack" aria-label="Batas per Kategori">
       <div class="section-header">
-        <h2 class="section-title">Batas per Kategori</h2>
+        <h2 class="section-title" data-word-reveal>Batas per Kategori</h2>
         <button type="button" class="btn btn-outline" data-action="open-budget-modal" ${expenseCategories.length === 0 ? "disabled" : ""}>
           ${iconSvg("plus", 18)} Atur Anggaran
         </button>
@@ -401,7 +403,7 @@ export function renderAnggaran(derived) {
         const fillPct = Math.min(100, Math.max(0, item.percentage));
 
         return `
-          <div class="card card-stack" style="gap:10px;border-color:${item.alertLevel === BudgetAlertLevel.EXCEEDED ? "var(--expense)" : "var(--border)"};">
+          <div class="card card-stack" data-motion-card style="gap:10px;border-color:${item.alertLevel === BudgetAlertLevel.EXCEEDED ? "var(--expense)" : "var(--glass-border)"};">
             <div class="settings-row">
               <button type="button" class="budget-edit-btn" data-action="edit-budget" data-category-id="${escapeHtml(item.category.id)}" data-limit="${item.budget.limitAmount}">
                 <span style="color:${barColor};display:inline-flex;">${iconSvg(item.category.iconKey, 20)}</span>
@@ -438,8 +440,8 @@ export function renderPengaturan(derived, ui) {
   const hasPin = Boolean(preferences.pinHash);
 
   return `
-    <section class="card card-stack" aria-label="Tampilan dan Siklus Gajian">
-      <h2 class="section-title">Tampilan & Siklus Gajian</h2>
+    <section class="card card-stack" data-motion-card aria-label="Tampilan dan Siklus Gajian">
+      <h2 class="section-title" data-word-reveal>Tampilan & Siklus Gajian</h2>
       <div class="field-group">
         <span class="muted-text">Tema Aplikasi</span>
         <div class="segmented" role="group" aria-label="Tema Aplikasi">
@@ -458,8 +460,8 @@ export function renderPengaturan(derived, ui) {
       </div>
     </section>
 
-    <section class="card card-stack" aria-label="Keamanan Lokal">
-      <h2 class="section-title">Keamanan Lokal</h2>
+    <section class="card card-stack" data-motion-card aria-label="Keamanan Lokal">
+      <h2 class="section-title" data-word-reveal>Keamanan Lokal</h2>
       <div class="settings-row">
         <div class="settings-row-main">
           <div class="settings-row-title">Kunci PIN Aplikasi</div>
@@ -472,9 +474,9 @@ export function renderPengaturan(derived, ui) {
       </div>
     </section>
 
-    <section class="card card-stack" aria-label="Dompet dan Rekening">
+    <section class="card card-stack" data-motion-card aria-label="Dompet dan Rekening">
       <div class="section-header">
-        <h2 class="section-title">Dompet & Rekening</h2>
+        <h2 class="section-title" data-word-reveal>Dompet & Rekening</h2>
         <button type="button" class="btn btn-text" data-action="open-wallet-modal">${iconSvg("plus", 18)} Tambah</button>
       </div>
       ${walletsWithBalance.map(({ wallet, currentBalance }) => `
@@ -492,9 +494,9 @@ export function renderPengaturan(derived, ui) {
       `).join("")}
     </section>
 
-    <section class="card card-stack" aria-label="Template Catat Cepat">
+    <section class="card card-stack" data-motion-card aria-label="Template Catat Cepat">
       <div class="section-header">
-        <h2 class="section-title">Template Catat Cepat</h2>
+        <h2 class="section-title" data-word-reveal>Template Catat Cepat</h2>
         <button type="button" class="btn btn-text" data-action="open-preset-modal">${iconSvg("plus", 18)} Tambah</button>
       </div>
       ${quickPresets.length === 0 ? `
@@ -510,9 +512,9 @@ export function renderPengaturan(derived, ui) {
       `).join("")}
     </section>
 
-    <section class="card card-stack" aria-label="Kategori Kustom">
+    <section class="card card-stack" data-motion-card aria-label="Kategori Kustom">
       <div class="section-header">
-        <h2 class="section-title">Kategori Kustom</h2>
+        <h2 class="section-title" data-word-reveal>Kategori Kustom</h2>
         <button type="button" class="btn btn-text" data-action="open-category-modal">${iconSvg("plus", 18)} Tambah</button>
       </div>
       ${customCats.length === 0 ? `
@@ -528,8 +530,8 @@ export function renderPengaturan(derived, ui) {
       `).join("")}
     </section>
 
-    <section class="card card-stack" aria-label="Backup dan Export Data">
-      <h2 class="section-title">Backup & Export Data</h2>
+    <section class="card card-stack" data-motion-card aria-label="Backup dan Export Data">
+      <h2 class="section-title" data-word-reveal>Backup & Export Data</h2>
       <p class="muted-text" style="margin:0;">Semua data tersimpan lokal di browser/perangkat Anda (IndexedDB). Format JSON kompatibel penuh dengan SakuKu Android.</p>
       <div class="btn-grid-2">
         <button type="button" class="btn btn-outline" data-action="export-csv">${iconSvg("download", 18)} Export CSV</button>
@@ -539,8 +541,8 @@ export function renderPengaturan(derived, ui) {
       <input id="import-json-file" type="file" accept="application/json,.json" class="sr-only" />
     </section>
 
-    <section class="card card-stack" aria-label="Pasang di iPhone dan macOS">
-      <h2 class="section-title">Pasang sebagai Aplikasi (iOS & macOS)</h2>
+    <section class="card card-stack" data-motion-card aria-label="Pasang di iPhone dan macOS">
+      <h2 class="section-title" data-word-reveal>Pasang sebagai Aplikasi (iOS & macOS)</h2>
       <ul class="muted-text" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
         <li><strong>iPhone / iPad (Safari):</strong> Tap ikon <strong>Bagikan</strong>, lalu pilih <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.</li>
         <li><strong>macOS (Safari):</strong> Buka menu <strong>File &gt; Add to Dock</strong> untuk membuka SakuKu seperti aplikasi desktop mandiri.</li>
@@ -565,9 +567,9 @@ export function renderModal(modal, derived) {
 
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="tx-modal-title">
+        <div class="sheet-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="tx-modal-title">
           <div class="modal-header">
-            <h2 id="tx-modal-title" class="modal-title">${isEdit ? "Ubah Transaksi" : "Catat Transaksi"}</h2>
+            <h2 id="tx-modal-title" class="modal-title" data-word-reveal>${isEdit ? "Ubah Transaksi" : "Catat Transaksi"}</h2>
             <div style="display:flex;gap:4px;">
               ${isEdit ? `<button type="button" class="icon-btn" data-action="ask-delete-tx" style="color:var(--expense);" aria-label="Hapus transaksi">${iconSvg("trash", 20)}</button>` : ""}
               <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
@@ -657,8 +659,8 @@ export function renderModal(modal, derived) {
   if (modal.kind === "DELETE_TX_CONFIRM") {
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="del-tx-title">
-          <h2 id="del-tx-title" class="modal-title">Hapus Transaksi?</h2>
+        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="del-tx-title">
+          <h2 id="del-tx-title" class="modal-title" data-word-reveal>Hapus Transaksi?</h2>
           <p class="muted-text" style="margin:0;">Saldo dompet akan otomatis disesuaikan kembali. Anda tetap bisa membatalkannya lewat tombol Urungkan.</p>
           <div class="btn-grid-2">
             <button type="button" class="btn btn-outline" data-action="close-modal">Batal</button>
@@ -675,9 +677,9 @@ export function renderModal(modal, derived) {
     const preview = MoneyFormatter.parsePositiveRupiahInput(f.limitDigits);
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="budget-modal-title">
+        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="budget-modal-title">
           <div class="modal-header">
-            <h2 id="budget-modal-title" class="modal-title">Atur Anggaran Kategori</h2>
+            <h2 id="budget-modal-title" class="modal-title" data-word-reveal>Atur Anggaran Kategori</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
           <p class="muted-text" style="margin:0;">Pilih kategori pengeluaran (${escapeHtml(derived.activeCycle.label)})</p>
@@ -708,9 +710,9 @@ export function renderModal(modal, derived) {
     const day = modal.day;
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="payday-modal-title">
+        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="payday-modal-title">
           <div class="modal-header">
-            <h2 id="payday-modal-title" class="modal-title">Tanggal Mulai Siklus Gajian</h2>
+            <h2 id="payday-modal-title" class="modal-title" data-word-reveal>Tanggal Mulai Siklus Gajian</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
           <p class="muted-text" style="margin:0;">Pilih tanggal awal perhitungan laporan bulanan (1 sampai 28).</p>
@@ -737,9 +739,9 @@ export function renderModal(modal, derived) {
     const f = modal.form;
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title">
+        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title">
           <div class="modal-header">
-            <h2 id="wallet-modal-title" class="modal-title">${f.existingId ? "Ubah Dompet" : "Tambah Dompet"}</h2>
+            <h2 id="wallet-modal-title" class="modal-title" data-word-reveal>${f.existingId ? "Ubah Dompet" : "Tambah Dompet"}</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
           <form id="wallet-form" class="card-stack">
@@ -774,9 +776,9 @@ export function renderModal(modal, derived) {
     const f = modal.form;
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="cat-modal-title">
+        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="cat-modal-title">
           <div class="modal-header">
-            <h2 id="cat-modal-title" class="modal-title">Tambah Kategori Kustom</h2>
+            <h2 id="cat-modal-title" class="modal-title" data-word-reveal>Tambah Kategori Kustom</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
           <form id="category-form" class="card-stack">
@@ -824,9 +826,9 @@ export function renderModal(modal, derived) {
     const expenseCategories = derived.categories.filter((c) => c.type === TransactionType.EXPENSE);
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="preset-modal-title">
+        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="preset-modal-title">
           <div class="modal-header">
-            <h2 id="preset-modal-title" class="modal-title">Tambah Template Cepat</h2>
+            <h2 id="preset-modal-title" class="modal-title" data-word-reveal>Tambah Template Cepat</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
           <form id="preset-form" class="card-stack">
@@ -868,9 +870,9 @@ export function renderModal(modal, derived) {
   if (modal.kind === "PIN") {
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
+        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
           <div class="modal-header">
-            <h2 id="pin-modal-title" class="modal-title">Atur PIN Aplikasi</h2>
+            <h2 id="pin-modal-title" class="modal-title" data-word-reveal>Atur PIN Aplikasi</h2>
             <button type="button" class="icon-btn" data-action="close-modal" aria-label="Tutup">${iconSvg("close", 20)}</button>
           </div>
           <p class="muted-text" style="margin:0;">PIN disimpan sebagai hash lokal di browser untuk mengunci akses saat SakuKu dibuka kembali.</p>
@@ -898,8 +900,8 @@ export function renderModal(modal, derived) {
     const d = modal.data;
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
-        <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="restore-modal-title">
-          <h2 id="restore-modal-title" class="modal-title">Pulihkan Data Backup?</h2>
+        <div class="dialog-panel" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="restore-modal-title">
+          <h2 id="restore-modal-title" class="modal-title" data-word-reveal>Pulihkan Data Backup?</h2>
           <div class="card" style="background-color:var(--surface-var);padding:12px 14px;">
             <div style="font-weight:700;color:var(--primary);margin-bottom:6px;">File backup valid (skema v1):</div>
             <ul style="margin:0;padding-left:18px;font-size:14px;">

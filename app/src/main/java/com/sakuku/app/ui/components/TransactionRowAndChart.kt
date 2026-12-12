@@ -102,14 +102,10 @@ fun TransactionRowCard(
         IconCatalog.resolve(category?.iconKey ?: "other")
     }
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(SakuKuRadius.input))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(SakuKuRadius.input),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.border)
+    LiquidGlassCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(SakuKuRadius.card),
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier
@@ -191,11 +187,9 @@ fun CategoryBreakdownCard(
     modifier: Modifier = Modifier
 ) {
     val colors = SakuKuThemeTokens.colors
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(SakuKuRadius.card),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.border)
+        shape = RoundedCornerShape(SakuKuRadius.card)
     ) {
         Column(
             modifier = Modifier
@@ -203,7 +197,7 @@ fun CategoryBreakdownCard(
                 .padding(SakuKuSpacing.md),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
+            WordRevealHeading(
                 text = "Proporsi Pengeluaran",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary

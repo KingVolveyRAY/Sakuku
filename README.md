@@ -7,16 +7,15 @@
 **Aplikasi Pencatatan Uang Pribadi Android yang Cepat (< 3 Detik), 100% Offline-First, & Tanpa Iklan**
 
 <p>
-  <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/releases/SakuKu-v1.0.0.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v1.0.0_(2.31_MB)-047857?style=for-the-badge&logo=android&logoColor=white" alt="Download SakuKu v1.0.0 APK" />
+  <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/releases/SakuKu-v1.1.0.apk">
+    <img src="https://img.shields.io/badge/Download_APK-v1.1.0_(2.31_MB)-047857?style=for-the-badge&logo=android&logoColor=white" alt="Download SakuKu v1.1.0 APK" />
   </a>
   <a href="#versi-web--pwa-macos-ios--desktop">
-    <img src="https://img.shields.io/badge/Web_PWA-macOS_%26_iOS-0F172A?style=for-the-badge&logo=apple&logoColor=34D399" alt="SakuKu PWA untuk macOS & iOS" />
+    <img src="https://img.shields.io/badge/Web_PWA-v1.1.0_Liquid_Glass-0F172A?style=for-the-badge&logo=apple&logoColor=34D399" alt="SakuKu PWA v1.1.0 Liquid Glass untuk macOS & iOS" />
   </a>
   <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26--36)-0F172A?style=for-the-badge&logo=android&logoColor=34D399" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Kotlin-2.1.21-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.1.21" />
-  <img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
-  <img src="https://img.shields.io/badge/Room-SQLite_Local--First-059669?style=for-the-badge&logo=sqlite&logoColor=white" alt="Room SQLite" />
+  <img src="https://img.shields.io/badge/GSAP_%2B_Motion_%2B_Lenis-PWA_v1.1.0-059669?style=for-the-badge&logo=greensock&logoColor=white" alt="GSAP Motion Lenis" />
 </p>
 
 <p>
@@ -144,8 +143,12 @@ Tersedia dalam **Light Mode** (`#F8FAFC`) dan **OLED Dark Mode** (`#0B1120`) den
 
 ---
 
-## Fitur Utama
+## Fitur Utama (`v1.1.0`)
 
+- **Desain Liquid Glass & Interaksi Halus (Baru di `v1.1.0`):**
+  - Seluruh komponen antarmuka (topbar, kartu saldo, kartu dompet, baris transaksi, anggaran, pengaturan, modal, dan dock navigasi bawah mengambang) menggunakan material **Liquid Glass** adaptif di tema **Terang** dan **Gelap OLED** dengan kontras tetap >= 4.5:1.
+  - Di versi **PWA (`pwa/`)**: ditenagai **GSAP `3.15.1` + ScrollTrigger** untuk animasi judul muncul per kata saat di-scroll, **Motion `15.0.2`** untuk animasi spring masuk kartu & hover tilt/sheen, serta **Lenis `1.3.30`** untuk smooth scrolling yang tersinkronisasi penuh dengan GSAP ticker.
+  - Di versi **Android Native (`app/`)**: dilengkapi `LiquidGlassBackdrop`, `LiquidGlassCard` (animasi spring masuk & tekan), serta `WordRevealHeading` di Jetpack Compose.
 - **Catat Transaksi Cepat (`< 3 Detik`):** Mendukung pengeluaran (`EXPENSE`), pemasukan (`INCOME`), dan pindah saldo antar dompet (`TRANSFER`) menggunakan tipe data integer `Long` Rupiah yang presisi tanpa error pembulatan floating-point.
 - **Template Catat Cepat (Quick Presets):** Tombol pintas 1-tap pada lembar `+ Catat` untuk pengeluaran rutin (bawaan: `Kopi`, `Makan Siang`, `Parkir`, dapat ditambah atau dihapus bebas).
 - **Manajemen Multi-Dompet:** Seed awal `Tunai`, `Rekening Bank`, dan `E-Wallet` lengkap dengan kalkulasi saldo konsisten dan fitur `soft-archive` agar riwayat transaksi lama tetap utuh.
@@ -173,7 +176,8 @@ Seluruh aplikasi dibangun native Android tanpa WebView atau layanan cloud pihak 
 | **Serialisasi** | `Kotlinx Serialization JSON 1.8.1` | Encoding & validasi struktur Backup JSON v1 (batas proteksi 10 MB) |
 | **Testing** | `JUnit 4.13.2` · `Kotlinx Coroutines Test 1.10.2` | Unit test kalkulasi saldo, siklus gajian, validasi form, CSV & round-trip JSON |
 | **Build & SDK** | `AGP 8.10.0` · `Gradle 8.14.3` · `Compile SDK 36` · `Target SDK 35` · `Min SDK 26` | Build release dengan R8 minify & resource shrinking (~2,31 MB APK) |
-| **Web / PWA (`pwa/`)** | `HTML5` · `CSS3` · `Vanilla ES Modules` · `IndexedDB` · `Service Worker` | Aplikasi offline-first untuk macOS, iOS Safari, dan browser desktop (kompatibel JSON v1) |
+| **Web / PWA (`pwa/`)** | `HTML5` · `CSS3 Liquid Glass` · `Vanilla ES Modules` · `IndexedDB` · `Service Worker` | Aplikasi offline-first untuk macOS, iOS Safari, dan browser desktop (kompatibel JSON v1) |
+| **Animasi & Scroll PWA** | `GSAP 3.15.1` (`ScrollTrigger`) · `Motion 15.0.2` · `Lenis 1.3.30` (lokal di `pwa/vendor/`) | Word-by-word title reveal saat scroll, spring card enter/hover, & smooth scroll 100% offline |
 
 ---
 
@@ -215,16 +219,16 @@ app/src/main/java/com/sakuku/app/
 
 ## Download & Instalasi APK
 
-File APK rilis sudah ditandatangani dan siap langsung dipasang di perangkat Android (`Android 8.0 / API 26` ke atas):
+File APK rilis terbaru (`v1.1.0`, `versionCode 2`) sudah ditandatangani dan siap langsung dipasang di perangkat Android (`Android 8.0 / API 26` ke atas):
 
-- **[Download SakuKu v1.0.0 (.apk)](https://github.com/KingVolveyRAY/Sakuku/raw/main/releases/SakuKu-v1.0.0.apk)** (~2,31 MB)
-- File rilis juga tersimpan di repositori pada [`releases/SakuKu-v1.0.0.apk`](releases/SakuKu-v1.0.0.apk).
+- **[Download SakuKu v1.1.0 (.apk)](https://github.com/KingVolveyRAY/Sakuku/raw/main/releases/SakuKu-v1.1.0.apk)** (~2,31 MB)
+- File rilis juga tersimpan di repositori pada [`releases/SakuKu-v1.1.0.apk`](releases/SakuKu-v1.1.0.apk).
 
 ### Cara Memasang di HP Android
 1. **Langsung dari HP:** Unduh file `.apk` di atas, buka file dari notifikasi atau File Manager, lalu izinkan pemasangan dari sumber tidak dikenal (*Install unknown apps*).
 2. **Lewat USB / ADB (dari PC):**
    ```powershell
-   adb install -r releases/SakuKu-v1.0.0.apk
+   adb install -r releases/SakuKu-v1.1.0.apk
    ```
 
 ---

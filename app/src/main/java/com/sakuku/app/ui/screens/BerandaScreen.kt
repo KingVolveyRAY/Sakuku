@@ -42,7 +42,9 @@ import com.sakuku.app.domain.WalletWithBalance
 import com.sakuku.app.ui.MainUiState
 import com.sakuku.app.ui.components.EmptyStateView
 import com.sakuku.app.ui.components.IconCatalog
+import com.sakuku.app.ui.components.LiquidGlassCard
 import com.sakuku.app.ui.components.TransactionRowCard
+import com.sakuku.app.ui.components.WordRevealHeading
 import com.sakuku.app.ui.theme.SakuKuNumericStyles
 import com.sakuku.app.ui.theme.SakuKuRadius
 import com.sakuku.app.ui.theme.SakuKuSpacing
@@ -88,11 +90,10 @@ fun BerandaScreen(
         }
 
         item(key = "hero_balance") {
-            Surface(
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(SakuKuRadius.card),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.border)
+                isHero = true
             ) {
                 Column(
                     modifier = Modifier
@@ -164,7 +165,7 @@ fun BerandaScreen(
         if (activeWallets.isNotEmpty()) {
             item(key = "wallets_section") {
                 Column(verticalArrangement = Arrangement.spacedBy(SakuKuSpacing.sm)) {
-                    Text(
+                    WordRevealHeading(
                         text = "Dompet Anda",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary
@@ -183,7 +184,7 @@ fun BerandaScreen(
         if (state.quickPresets.isNotEmpty()) {
             item(key = "quick_presets_section") {
                 Column(verticalArrangement = Arrangement.spacedBy(SakuKuSpacing.sm)) {
-                    Text(
+                    WordRevealHeading(
                         text = "Template Catat Cepat",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary
@@ -192,11 +193,9 @@ fun BerandaScreen(
                         horizontalArrangement = Arrangement.spacedBy(SakuKuSpacing.sm)
                     ) {
                         items(state.quickPresets, key = { it.id }) { preset ->
-                            Surface(
+                            LiquidGlassCard(
                                 onClick = { onSelectPreset(preset) },
                                 shape = RoundedCornerShape(SakuKuRadius.chip),
-                                color = colors.surface,
-                                border = BorderStroke(1.dp, colors.border),
                                 modifier = Modifier.defaultMinSize(minHeight = SakuKuSpacing.minTouch)
                             ) {
                                 Row(
@@ -236,7 +235,7 @@ fun BerandaScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
+                WordRevealHeading(
                     text = "Transaksi Siklus Ini",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
@@ -286,11 +285,10 @@ fun CycleHeaderBar(
     modifier: Modifier = Modifier
 ) {
     val colors = SakuKuThemeTokens.colors
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(SakuKuRadius.input),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.border)
+        animateEntrance = false
     ) {
         Row(
             modifier = Modifier
@@ -375,10 +373,8 @@ private fun WalletMiniCard(
     privacyBlur: Boolean
 ) {
     val colors = SakuKuThemeTokens.colors
-    Surface(
-        shape = RoundedCornerShape(SakuKuRadius.input),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.border),
+    LiquidGlassCard(
+        shape = RoundedCornerShape(SakuKuRadius.card),
         modifier = Modifier.width(156.dp)
     ) {
         Column(
