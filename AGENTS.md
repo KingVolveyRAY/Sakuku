@@ -23,6 +23,7 @@ Whenever you complete any verified change in `D:\SakuKu` (minor edit, bug fix, d
   - `$env:UV_CACHE_DIR = "D:\.caches\uv"`
   - `$env:npm_config_cache = "D:\.caches\npm"`
   - `$env:TEMP = "D:\.caches\temp"; $env:TMP = "D:\.caches\temp"`
+- **Auto-Clean After Major Updates / Releases:** Immediately after pushing any major release or media-render update, automatically remove temporary caches and build artifacts (`D:\.caches`, `app/build`, `build`, `.gradle`, `.kotlin`, `brag-output`) while keeping all tracked files, `releases/*.apk`, and `keystore/` intact so Drive `C:` and Drive `D:` never run low on storage.
 
 ## Project Context
 - Refer to `DESIGN.md` for the 3-layer color/spacing/typography tokens and Anti-Slop UI standards.
