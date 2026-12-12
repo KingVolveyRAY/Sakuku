@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/releases/SakuKu-v3.0.0.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v3.0.0_(2.50_MB)-047857?style=for-the-badge&logo=android&logoColor=white" alt="Download SakuKu v3.0.0 APK" />
+    <img src="https://img.shields.io/badge/Download_APK-v3.0.0_(2.77_MB)-047857?style=for-the-badge&logo=android&logoColor=white" alt="Download SakuKu v3.0.0 APK" />
   </a>
   <a href="https://kingvolveyray.github.io/Sakuku/">
     <img src="https://img.shields.io/badge/Buka_Web_PWA-v3.0.0_Crystal_Glass-2563EB?style=for-the-badge&logo=apple&logoColor=white" alt="Buka SakuKu Web PWA v3.0.0" />
@@ -43,7 +43,7 @@
 
 ---
 
-**SakuKu v3.0.0** (`com.sakuku.app`, `versionCode 4`) adalah pembaruan besar yang mengubah seluruh tampilan dan kecepatan penggunaan aplikasi menjadi **Crystal Liquid Glass tembus pandang sejati** (Dual-Layer hardware backdrop blur via **Haze** di Android & optical frosted blur + **GSAP / Motion / Lenis** di Web PWA), **langit & cuaca hidup real-time** (Pagi Cerah, Siang Terang, Senja Sore, hingga **Malam Terang Bulan** berbintang lengkap dengan animasi angin malam, hujan, dan berawan), **Catat Satset 1-Tap + Edit Template**, **Sheet Catat Transaksi Crystal Liquid Glass yang sinkron**, **Sinking Floating Bottom Dock beranimasi saat scroll**, serta **Kartu Profil berkilau kaca** — semuanya tetap **100% offline lokal di SQLite & IndexedDB** tanpa akun, tanpa cloud, dan tanpa iklan.
+**SakuKu v3.0.0** (`com.sakuku.app`, `versionCode 5`) adalah pembaruan besar yang mengubah seluruh tampilan dan kecepatan penggunaan aplikasi menjadi **Crystal Liquid Glass tembus pandang sejati** (Dual-Layer hardware backdrop blur via **Haze** di Android & optical frosted blur + **GSAP / Motion / Lenis** di Web PWA), **langit & cuaca hidup real-time** (Pagi Cerah, Siang Terang, Senja Sore, hingga **Malam Terang Bulan** berbintang lengkap dengan animasi angin malam, hujan, dan berawan), **Catat Satset 1-Tap + Edit Template**, **Sheet Catat Transaksi Crystal Liquid Glass yang sinkron**, **Sinking Floating Bottom Dock beranimasi saat scroll**, serta **Kartu Profil berkilau kaca** — semuanya tetap **100% offline lokal di SQLite & IndexedDB** tanpa akun, tanpa cloud, dan tanpa iklan.
 
 ---
 
@@ -201,9 +201,9 @@ SakuKu `v3.0.0` memakai arsitektur pengingat **3 lapis** untuk perangkat flagshi
 
 ## Download & Instalasi APK
 
-File APK rilis terbaru (`v3.0.0`, `versionCode 4`) sudah ditandatangani (*signed release*), lulus seluruh unit test & lint release, dan siap dipasang di Android (`Android 8.0 / API 26` sampai `Android 16 / API 36`):
+File APK rilis terbaru (`v3.0.0`, `versionCode 5`, ikon maskot Kuku) sudah ditandatangani (*signed release*), lulus seluruh unit test & lint release, dan siap dipasang di Android (`Android 8.0 / API 26` sampai `Android 16 / API 36`):
 
-- **[Download SakuKu v3.0.0 (.apk)](https://github.com/KingVolveyRAY/Sakuku/raw/main/releases/SakuKu-v3.0.0.apk)** (~2,50 MB)
+- **[Download SakuKu v3.0.0 (.apk)](https://github.com/KingVolveyRAY/Sakuku/raw/main/releases/SakuKu-v3.0.0.apk)** (~2,77 MB)
 - File rilis tersimpan di repositori pada [`releases/SakuKu-v3.0.0.apk`](releases/SakuKu-v3.0.0.apk).
 
 ### Cara Memasang / Update di HP Android (termasuk POCO F8 Pro)
