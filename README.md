@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="#video-penjelasan-bersuara-oleh-kuku-v300">Video Demo Bersuara (Kuku)</a> ·
+  <a href="#video-demo-portrait-916-bersuara-oleh-kuku-7-part--siap-ig-reels--tiktok">7 Video Reels/TikTok (Kuku)</a> ·
   <a href="#galeri-tampilan-v300-crystal-liquid-glass">Galeri Layar v3.0.0</a> ·
   <a href="#apa-yang-baru-di-v300">Fitur Baru v3.0.0</a> ·
   <a href="#dukungan-dynamic-island--hyperos-poco--xiaomi">Dynamic Island (POCO/Xiaomi)</a> ·
@@ -47,54 +47,108 @@
 
 ---
 
-## Video Penjelasan Bersuara oleh Kuku (`v3.0.0`)
+## Video Demo Portrait 9:16 Bersuara oleh Kuku (`7 Part · Siap IG Reels & TikTok`)
 
-Kenalan dengan **Kuku**, maskot Crystal Liquid Glass resmi SakuKu! Berikut 3 video demo terbaru `v3.0.0` yang dijelaskan langsung oleh Kuku dengan **narasi suara bahasa Indonesia** dan pratinjau layar hidup. Klik pratinjau atau tautan di bawah untuk memutar video HD (`.mp4` dengan suara):
+Kenalan dengan **Kuku**, maskot Crystal Liquid Glass resmi SakuKu! Berikut **7 video portrait Full HD (`1080×1920` · 9:16)** dengan suara natural bahasa Indonesia yang fokus ke manfaat harian aplikasi (bebas jargon teknis) dan siap langsung diunggah ke **Instagram Reels & TikTok**. Klik pratinjau atau tautan di bawah untuk memutar/mengunduh video HD (`.mp4` dengan suara):
 
 <table>
   <thead>
     <tr>
-      <th align="center" width="33%">Part 1 · Crystal Liquid Glass &amp; Langit Hidup</th>
-      <th align="center" width="33%">Part 2 · Catat Satset, Glass Sheet &amp; Jadwal</th>
-      <th align="center" width="33%">Part 3 · Profil Berkilau, Privasi &amp; PWA</th>
+      <th align="center" width="25%">Part 1 · Kenalan &amp; Kaca Bening</th>
+      <th align="center" width="25%">Part 2 · Langit &amp; Cuaca Hidup</th>
+      <th align="center" width="25%">Part 3 · Catat Satset 1 Detik</th>
+      <th align="center" width="25%">Part 4 · Form Catat Kaca</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td align="center">
-        <a href="docs/media/videos/part-1-crystal-liquid-glass.mp4">
-          <img src="docs/media/part-1-crystal-liquid-glass.gif" alt="Part 1 - Kuku menjelaskan Crystal Liquid Glass, Langit Malam Terang Bulan & Sinking Dock v3.0.0" width="260" />
+        <a href="docs/media/videos/part-1-kenalan-sakuku.mp4">
+          <img src="docs/media/part-1-kenalan-sakuku.gif" alt="Part 1 - Kenalan SakuKu Crystal Liquid Glass (Portrait 9:16)" width="175" />
         </a>
       </td>
       <td align="center">
-        <a href="docs/media/videos/part-2-satset-sheet-jadwal.mp4">
-          <img src="docs/media/part-2-satset-sheet-jadwal.gif" alt="Part 2 - Kuku menjelaskan Catat Satset 1-Tap, Edit Template, Glass Sheet & Dynamic Island v3.0.0" width="260" />
+        <a href="docs/media/videos/part-2-langit-cuaca-hidup.mp4">
+          <img src="docs/media/part-2-langit-cuaca-hidup.gif" alt="Part 2 - Langit & Cuaca Hidup Real-Time (Portrait 9:16)" width="175" />
         </a>
       </td>
       <td align="center">
-        <a href="docs/media/videos/part-3-target-offline-pwa.mp4">
-          <img src="docs/media/part-3-target-offline-pwa.gif" alt="Part 3 - Kuku menjelaskan Profil Berkilau Kaca, Privasi Lokal SQLite & Web PWA v3.0.0" width="260" />
+        <a href="docs/media/videos/part-3-catat-satset-1-tap.mp4">
+          <img src="docs/media/part-3-catat-satset-1-tap.gif" alt="Part 3 - Catat Satset 1-Tap & Edit Template (Portrait 9:16)" width="175" />
+        </a>
+      </td>
+      <td align="center">
+        <a href="docs/media/videos/part-4-sheet-catat-glass.mp4">
+          <img src="docs/media/part-4-sheet-catat-glass.gif" alt="Part 4 - Form Catat Liquid Glass & Nominal Cepat (Portrait 9:16)" width="175" />
         </a>
       </td>
     </tr>
     <tr>
-      <td valign="top">
-        <strong>Kuku perkenalkan Crystal Liquid Glass v3.0.0:</strong><br />
-        Kaca bening tembus pandang sejati tanpa efek doff, langit otomatis berubah Pagi Cerah hingga Malam Terang Bulan + Angin Malam, serta Sinking Floating Dock yang mengecil halus saat scroll.<br /><br />
-        <a href="docs/media/videos/part-1-crystal-liquid-glass.mp4"><strong>Putar Part 1 (.mp4 + Suara)</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-1-crystal-liquid-glass.mp4">Unduh</a>
+      <td valign="top" align="center">
+        <sub>Kaca bening tembus pandang sejati di mode Gelap &amp; Terang.</sub><br />
+        <a href="docs/media/videos/part-1-kenalan-sakuku.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-1-kenalan-sakuku.mp4">Unduh MP4</a>
       </td>
-      <td valign="top">
-        <strong>Kuku demo Catat Satset &amp; Dynamic Island:</strong><br />
-        Catat Satset 1-Tap langsung tercatat + tombol Urungkan, edit template langsung dari chip, Sheet Catat Transaksi Crystal Liquid Glass, Riwayat ringkas per hari, &amp; Kalender POCO F8 Pro.<br /><br />
-        <a href="docs/media/videos/part-2-satset-sheet-jadwal.mp4"><strong>Putar Part 2 (.mp4 + Suara)</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-2-satset-sheet-jadwal.mp4">Unduh</a>
+      <td valign="top" align="center">
+        <sub>Pagi cerah, malam terang bulan + angin malam &amp; hujan 1 ketuk.</sub><br />
+        <a href="docs/media/videos/part-2-langit-cuaca-hidup.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-2-langit-cuaca-hidup.mp4">Unduh MP4</a>
       </td>
-      <td valign="top">
-        <strong>Kuku bahas Profil Berkilau &amp; Offline PWA:</strong><br />
-        Animasi kilau kaca (crystal shimmer) di Kartu Profil Kuku, kontrol suasana cuaca langit, kunci biometrik/PIN, Backup JSON v2 100% lokal, serta APK Android + Web PWA macOS/iOS.<br /><br />
-        <a href="docs/media/videos/part-3-target-offline-pwa.mp4"><strong>Putar Part 3 (.mp4 + Suara)</strong></a> ·
-        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-3-target-offline-pwa.mp4">Unduh</a>
+      <td valign="top" align="center">
+        <sub>Catat kopi/jajan 1 ketuk + Undo &amp; edit langsung di chip.</sub><br />
+        <a href="docs/media/videos/part-3-catat-satset-1-tap.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-3-catat-satset-1-tap.mp4">Unduh MP4</a>
+      </td>
+      <td valign="top" align="center">
+        <sub>Form catat menyatu tembus pandang + tombol +10rb s/d +100rb.</sub><br />
+        <a href="docs/media/videos/part-4-sheet-catat-glass.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-4-sheet-catat-glass.mp4">Unduh MP4</a>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr>
+      <th align="center" width="33%">Part 5 · Sinking Dock &amp; Riwayat</th>
+      <th align="center" width="33%">Part 6 · Jadwal &amp; Dynamic Island</th>
+      <th align="center" width="33%">Part 7 · Target &amp; Tanpa Iklan</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <a href="docs/media/videos/part-5-sinking-dock-riwayat.mp4">
+          <img src="docs/media/part-5-sinking-dock-riwayat.gif" alt="Part 5 - Sinking Floating Dock & Riwayat Ringkas (Portrait 9:16)" width="175" />
+        </a>
+      </td>
+      <td align="center">
+        <a href="docs/media/videos/part-6-jadwal-dynamic-island.mp4">
+          <img src="docs/media/part-6-jadwal-dynamic-island.gif" alt="Part 6 - Jadwal Kerja, Libur Nasional & Dynamic Island (Portrait 9:16)" width="175" />
+        </a>
+      </td>
+      <td align="center">
+        <a href="docs/media/videos/part-7-target-profil-privasi.mp4">
+          <img src="docs/media/part-7-target-profil-privasi.gif" alt="Part 7 - Target Tabungan, Profil Berkilau & Privasi (Portrait 9:16)" width="175" />
+        </a>
+      </td>
+    </tr>
+    <tr>
+      <td valign="top" align="center">
+        <sub>Navigasi mengecil halus saat scroll &amp; riwayat 1 kartu rapi per hari.</sub><br />
+        <a href="docs/media/videos/part-5-sinking-dock-riwayat.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-5-sinking-dock-riwayat.mp4">Unduh MP4</a>
+      </td>
+      <td valign="top" align="center">
+        <sub>Kalender kerja + tanggal merah Indonesia &amp; hitung mundur Island.</sub><br />
+        <a href="docs/media/videos/part-6-jadwal-dynamic-island.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-6-jadwal-dynamic-island.mp4">Unduh MP4</a>
+      </td>
+      <td valign="top" align="center">
+        <sub>Celengan Target Tabungan, Profil berkilau &amp; 100% bebas iklan.</sub><br />
+        <a href="docs/media/videos/part-7-target-profil-privasi.mp4"><strong>Putar</strong></a> ·
+        <a href="https://github.com/KingVolveyRAY/Sakuku/raw/main/docs/media/videos/part-7-target-profil-privasi.mp4">Unduh MP4</a>
       </td>
     </tr>
   </tbody>
